@@ -80,7 +80,7 @@ node ./install.mjs --detect --json
 node ./install.mjs --client <client> --dry-run --json
 ```
 检查计划修改的配置文件路径、是否触发旧版升级提示（需要 `--upgrade`）、是否存在非 MIC 同名服务冲突。
-- 若返回 `FOREIGN_SERVER_COLLISION`（存在非 MIC 同名服务）或 `INVALID_JSON` / `INVALID_YAML`（原配置文件语法损坏），**必须停止并向用户说明冲突详情与文件路径**，严禁强行覆盖或清空用户原配置。
+- 若返回 `FOREIGN_SAME_NAME_SERVICE`（存在非 MIC 同名服务或无法确认归属的已有文件）、`INVALID_JSON`、`INVALID_YAML`、`UNSUPPORTED_YAML`（原配置文件含不支持的 YAML 锚点/流式语法/多文档流等）或任何未知错误码，**必须停止并向用户说明错误码、冲突详情与文件路径**，严禁强行覆盖、手工删除或清空用户原配置。
 
 ### 第 8 步：执行事务性安装（或 `--upgrade` 升级）
 - 首次安装：
@@ -102,6 +102,7 @@ node ./install.mjs --client <client> --dry-run --json
 - 稳定目录 `<MIC_HOME>/runtime/dist/server.mjs`
 - 配置备份路径（位于 `<MIC_HOME>/backups/`，权限 `0700`/`0600`）
 - 清单文件 `<MIC_HOME>/manifest/install-manifest.json`
+- **（升级迁移必查）** 检查 JSON 返回中的 `result.migration.warnings` 与 `result.migration.conflicts`：若 `conflicts` 非空，必须向用户原样汇报冲突数量、每项冲突的目标文件路径、冲突副本存放路径（`<MIC_HOME>/data/conflicts/`）以及恢复方式，绝不可只报“安装完成”。
 
 ### 第 9 步：运行 15 项统一诊断（`doctor.mjs`）
 ```bash
@@ -138,11 +139,11 @@ node ./smoke.mjs --json
 
 | 错误码 / 现象 | 原因 | AI 必须采取的正确做法 |
 | --- | --- | --- |
-| `FOREIGN_SERVER_COLLISION` | 客户端配置中已有同名 `make-it-clear` 或 `mcp-make-it-clear`，但不属于 MIC | 停止写入，告知用户原条目所在文件与键名，请用户手动确认或改名后再装 |
-| `INVALID_JSON` / `INVALID_YAML` | 原配置文件含非法语法、JSONC 注释/尾逗号或不支持的 YAML 锚点/流式语法 | 停止写入，绝不重置或清空原配置，提示用户先修复原文件 |
-| `UPGRADE_REQUIRED` | 检测到旧版 MIC 路径（如指向旧解压目录） | 告知用户旧路径位置，征得同意后加 `--upgrade` 迁移到稳定目录 |
+| `FOREIGN_SAME_NAME_SERVICE` | 客户端配置中已有同名 `make-it-clear` / `mcp-make-it-clear` 不属于 MIC，或目标路径存在无法确认归属的已有文件（无安装清单/已手动修改） | 停止写入，保持原文件与原目录完整不动，告知用户文件路径与原因，请用户手动确认、备份移走或换用其他 `--snippet-out` 路径后再试 |
+| `INVALID_JSON` / `INVALID_YAML` / `UNSUPPORTED_YAML` | 原配置文件含非法语法、JSONC 注释/尾逗号，或包含不支持的 YAML 锚点、流式数组/对象、多文档流等 | 停止写入，绝不重置或清空原配置，提示用户先修复或使用 `--client generic` 生成片段手动合并 |
+| `UPGRADE_REQUIRED` | 检测到旧版 MIC 路径（如指向旧解压目录）或用户修改过的 MIC 片段 | 告知用户旧路径位置，征得同意后加 `--upgrade` 迁移到稳定目录 |
 | `RUNTIME_CHECKSUM_MISMATCH` | 运行包文件损坏或被篡改 | 立即中止，提示用户重新下载官方发布包并重新校验 `SHA256SUMS.txt` |
-| 安装中途异常 | 写入失败或权限中断 | `InstallTransaction` 已自动回滚所有配置改动，检查错误信息并汇报 |
+| 其他未知错误码 / 安装中途异常 | 写入失败、权限中断或未列出的安全拦截错误 | `InstallTransaction` 已自动回滚所有配置改动；**未知错误绝不得触发强制覆盖**，如实向用户汇报错误码与日志路径 |
 
 ---
 

@@ -166,13 +166,67 @@ function computeSubmissionContentDigest(sub) {
   return crypto.createHash('sha256').update(canonical).digest('hex').slice(0, 16);
 }
 
+function normalizeDraftAnnotationForDigest(ann) {
+  if (!isPlainObject(ann)) return null;
+  const x = typeof ann.x === 'number' && Number.isFinite(ann.x) ? Math.round(ann.x * 1e6) / 1e6 : 0;
+  const y = typeof ann.y === 'number' && Number.isFinite(ann.y) ? Math.round(ann.y * 1e6) / 1e6 : 0;
+  const text = typeof ann.text === 'string' ? ann.text.trim() : '';
+  const scopeShape = isPlainObject(ann.scopeShape)
+    ? {
+        kind: ann.scopeShape.kind ?? null,
+        x: typeof ann.scopeShape.x === 'number' ? Math.round(ann.scopeShape.x * 1e6) / 1e6 : null,
+        y: typeof ann.scopeShape.y === 'number' ? Math.round(ann.scopeShape.y * 1e6) / 1e6 : null,
+        width: typeof ann.scopeShape.width === 'number' ? Math.round(ann.scopeShape.width * 1e6) / 1e6 : null,
+        height: typeof ann.scopeShape.height === 'number' ? Math.round(ann.scopeShape.height * 1e6) / 1e6 : null,
+      }
+    : null;
+  return {
+    id: typeof ann.id === 'string' ? ann.id : '',
+    x,
+    y,
+    text,
+    scopeShape,
+    scopeTargetMode: typeof ann.scopeTargetMode === 'string' ? ann.scopeTargetMode : 'whole_object',
+  };
+}
+
+function computeDraftDigest(annotations) {
+  const list = Array.isArray(annotations)
+    ? annotations.map(normalizeDraftAnnotationForDigest).filter(Boolean)
+    : [];
+  return crypto.createHash('sha256').update(JSON.stringify(list)).digest('hex').slice(0, 16);
+}
+
+function getLatestSubmissionAnnotations(subsByRev) {
+  let maxRev = -1;
+  let latestSub = null;
+  for (const [rev, sub] of subsByRev.entries()) {
+    if (rev > maxRev) {
+      maxRev = rev;
+      latestSub = sub;
+    }
+  }
+  return Array.isArray(latestSub?.annotations) ? latestSub.annotations : [];
+}
+
+function getMaxRevision(subsByRev) {
+  let maxRev = 0;
+  for (const rev of subsByRev.keys()) {
+    if (rev > maxRev) maxRev = rev;
+  }
+  return maxRev;
+}
+
 /**
  * Compares an existing target session with an incoming legacy session (same `sessionId`).
- * Never decides blindly by revision number alone:
+ * Never decides blindly by revision number or wall-clock timestamps:
  * - Image identity mismatch (`imageVersion` differs or image bytes differ) -> `conflict`
  * - Any shared revision with different content digest -> `conflict`
- * - Target already contains every revision from legacy (and identical drafts or newer history) -> `skip_already_contained`
- * - Legacy has additional consistent revisions on the same chain -> `merge`
+ * - Compares uncommitted `draftAnnotations` independently against each side's latest committed baseline:
+ *   - Equal drafts (or only target has a new uncommitted draft) when target contains all revisions -> `skip_already_contained`
+ *   - Only legacy has a new uncommitted draft on the same committed baseline -> `merge` (`uncommitted_draft_migrated`)
+ *   - Both sides have different uncommitted drafts, or legacy has an uncommitted draft while target moved ahead -> `conflict`
+ * - Legacy has additional consistent revisions on the same chain (without conflicting target draft) -> `merge`
  */
 function reconcileSessionHistories(existingSession, legacyRewritten) {
   // 1. Verify image identity
@@ -235,7 +289,17 @@ function reconcileSessionHistories(existingSession, legacyRewritten) {
     }
   }
 
-  // 3. Determine whether legacy adds any missing revisions
+  // 3. Independently compute committed baselines and uncommitted draft states (NO timestamp heuristics!)
+  const existingDraftDigest = computeDraftDigest(existingSession.draftAnnotations);
+  const legacyDraftDigest = computeDraftDigest(legacyRewritten.draftAnnotations);
+  const existingBaselineDigest = computeDraftDigest(getLatestSubmissionAnnotations(existingByRev));
+  const legacyBaselineDigest = computeDraftDigest(getLatestSubmissionAnnotations(legacyByRev));
+  const existingHasDirtyDraft = existingDraftDigest !== existingBaselineDigest;
+  const legacyHasDirtyDraft = legacyDraftDigest !== legacyBaselineDigest;
+  const existingMaxRev = getMaxRevision(existingByRev);
+  const legacyMaxRev = getMaxRevision(legacyByRev);
+
+  // 4. Determine whether legacy adds any missing revisions
   const missingRevsInTarget = [];
   for (const [rev, legacySub] of legacyByRev.entries()) {
     if (!existingByRev.has(rev)) {
@@ -244,14 +308,96 @@ function reconcileSessionHistories(existingSession, legacyRewritten) {
   }
 
   if (missingRevsInTarget.length === 0) {
-    // Target already contains all legacy submissions (e.g., target has rev 1 + rev 2, legacy has rev 1)
+    const sameCommittedSet = existingByRev.size === legacyByRev.size;
+
+    // Drafts are identical -> nothing new to migrate
+    if (existingDraftDigest === legacyDraftDigest) {
+      return {
+        decision: 'skip_already_contained',
+        reason: 'target_already_contains_legacy_history',
+      };
+    }
+
+    if (sameCommittedSet) {
+      // Same committed revisions, drafts differ:
+      // Safe to migrate ONLY when target draft is still at committed baseline and legacy has a new draft
+      if (!existingHasDirtyDraft && legacyHasDirtyDraft) {
+        return {
+          decision: 'merge',
+          reason: 'uncommitted_draft_migrated',
+          addedRevisions: [],
+          mergedSession: {
+            ...existingSession,
+            updatedAt: new Date().toISOString(),
+            draftAnnotations: Array.isArray(legacyRewritten.draftAnnotations)
+              ? legacyRewritten.draftAnnotations
+              : [],
+          },
+        };
+      }
+      // Only target has a new uncommitted draft; legacy is still at committed baseline -> keep target intact
+      if (existingHasDirtyDraft && !legacyHasDirtyDraft) {
+        return {
+          decision: 'skip_already_contained',
+          reason: 'target_has_uncommitted_draft',
+        };
+      }
+      // Both sides modified drafts independently -> preserve both via conflict copy
+      return {
+        decision: 'conflict',
+        reason: 'diverged_uncommitted_draft',
+        detail: `Both target and legacy have different uncommitted drafts (target draft=${existingDraftDigest}, legacy draft=${legacyDraftDigest}).`,
+      };
+    }
+
+    // Target has strictly more committed revisions (e.g., target has rev 1+2, legacy has rev 1)
+    if (!legacyHasDirtyDraft) {
+      return {
+        decision: 'skip_already_contained',
+        reason: 'target_already_contains_legacy_history',
+      };
+    }
+
+    // Legacy has an uncommitted draft on an older revision while target moved ahead -> conflict
     return {
-      decision: 'skip_already_contained',
-      reason: 'target_already_contains_legacy_history',
+      decision: 'conflict',
+      reason: 'legacy_draft_diverged_from_newer_target_revision',
+      detail: `Legacy has an uncommitted draft based on rev ${legacyMaxRev} (draft=${legacyDraftDigest}) while target already has rev ${existingMaxRev}.`,
     };
   }
 
-  // 4. Verify the combined chain is consistent (all shared revisions already matched above)
+  // 5. Legacy has additional consistent revisions missing from target.
+  //    Reconcile drafts deterministically without relying on timestamps.
+  let mergedDraftAnnotations;
+  if (existingDraftDigest === legacyDraftDigest) {
+    mergedDraftAnnotations = Array.isArray(existingSession.draftAnnotations)
+      ? existingSession.draftAnnotations
+      : [];
+  } else if (legacyMaxRev >= existingMaxRev) {
+    if (existingHasDirtyDraft) {
+      return {
+        decision: 'conflict',
+        reason: 'target_draft_diverged_from_legacy_revisions',
+        detail: `Target has an uncommitted draft (draft=${existingDraftDigest}) while legacy has newer committed rev ${legacyMaxRev}.`,
+      };
+    }
+    mergedDraftAnnotations = Array.isArray(legacyRewritten.draftAnnotations)
+      ? legacyRewritten.draftAnnotations
+      : [];
+  } else {
+    // Target has a higher max revision than legacy, while legacy fills an earlier missing revision
+    if (legacyHasDirtyDraft) {
+      return {
+        decision: 'conflict',
+        reason: 'legacy_draft_diverged_from_newer_target_revision',
+        detail: `Legacy has an uncommitted draft (draft=${legacyDraftDigest}) while target has higher rev ${existingMaxRev}.`,
+      };
+    }
+    mergedDraftAnnotations = Array.isArray(existingSession.draftAnnotations)
+      ? existingSession.draftAnnotations
+      : [];
+  }
+
   const mergedSubsMap = new Map(existingByRev);
   for (const sub of missingRevsInTarget) {
     mergedSubsMap.set(sub.revision, sub);
@@ -265,20 +411,11 @@ function reconcileSessionHistories(existingSession, legacyRewritten) {
     Math.max(existingSession.latestRevision || 0, legacyRewritten.latestRevision || 0)
   );
 
-  const existingUpdated = typeof existingSession.updatedAt === 'string' ? existingSession.updatedAt : '';
-  const legacyUpdated = typeof legacyRewritten.updatedAt === 'string' ? legacyRewritten.updatedAt : '';
-  const newerIsLegacy = legacyUpdated > existingUpdated;
-
   const mergedSession = {
     ...existingSession,
-    updatedAt: newerIsLegacy ? legacyUpdated : existingUpdated || new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
     latestRevision: maxRev,
-    draftAnnotations:
-      Array.isArray(existingSession.draftAnnotations) && existingSession.draftAnnotations.length > 0 && !newerIsLegacy
-        ? existingSession.draftAnnotations
-        : Array.isArray(legacyRewritten.draftAnnotations) && legacyRewritten.draftAnnotations.length > 0
-          ? legacyRewritten.draftAnnotations
-          : existingSession.draftAnnotations || [],
+    draftAnnotations: mergedDraftAnnotations,
     submissions: mergedSubmissions,
   };
 
@@ -392,6 +529,7 @@ export function migrateLegacyMicData({
         preservedTarget: dstImg,
         preservedLegacyCopy: dedupDst,
         reason: 'Same image filename with different bytes; both copies preserved without overwriting.',
+        recoveryHint: `Compare ${dstImg} and ${dedupDst}; legacy sessions were automatically remapped to ${dedupName}.`,
       });
       continue;
     }
@@ -404,7 +542,12 @@ export function migrateLegacyMicData({
   const migratedSessions = [];
   const mergedSessions = [];
   const skippedSessions = [];
-  const warnings = [];
+  const warnings = conflicts
+    .filter((c) => c.kind === 'image_name_collision')
+    .map(
+      (c) =>
+        `Image filename collision for ${c.fileName}: target kept at ${c.preservedTarget} and legacy copy saved to ${c.preservedLegacyCopy}.`
+    );
   const verificationTargets = [];
 
   for (const entry of sessionEntries) {
@@ -477,9 +620,10 @@ export function migrateLegacyMicData({
             detail: reconciled.detail,
             preservedTarget: dstSessionFile,
             preservedLegacyCopy: conflictCopyPath,
+            recoveryHint: `Compare target (${dstSessionFile}) with legacy conflict copy (${conflictCopyPath}). To restore the legacy version, back up the target file first, then replace it with the conflict copy and restart your MCP client.`,
           });
           warnings.push(
-            `Session ${parsed.sessionId} has conflicting history (${reconciled.reason}); target preserved intact and legacy copy saved to ${conflictCopyPath}.`
+            `Session ${parsed.sessionId} has conflicting history or draft (${reconciled.reason}); target preserved intact and legacy copy saved to ${conflictCopyPath}.`
           );
           skippedSessions.push(parsed.sessionId);
           continue;
@@ -600,6 +744,8 @@ export function migrateLegacyMicData({
     migratedSessions,
     mergedSessions,
     skippedSessions,
+    conflictCount: conflicts.length,
+    conflictsDir: conflicts.length > 0 ? targetConflictsDir : null,
     conflicts,
     backups,
     warnings,

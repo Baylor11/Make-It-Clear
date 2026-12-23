@@ -9,15 +9,16 @@
 1. **禁止默认批量安装**：
    - 必须先运行 `node ./install.mjs --detect --json` 只读探测，再针对**单个明确目标客户端**执行 `node ./install.mjs --client <name>`。
    - 严禁尝试同时修改所有检测到的客户端配置。
-2. **禁止覆盖非 MIC 同名服务**：
-   - 遇到 `FOREIGN_SERVER_COLLISION` 时必须立即停手并如实汇报，不得手工删除或覆盖用户原有的同名 MCP 服务。
+2. **禁止覆盖非 MIC 同名服务或未知归属文件**：
+   - 遇到 `FOREIGN_SAME_NAME_SERVICE` 或任何未知错误码时必须立即停手并如实汇报，不得手工删除、强制覆盖或绕过检查修改用户原有配置与文件。
 3. **禁止破坏或重置用户原配置**：
-   - 遇到非法 JSON、带注释 JSONC 或不支持的 YAML 语法报错时，严禁清空重写整个配置文件；必须保留原文件并提示用户修复。
+   - 遇到 `INVALID_JSON`、`INVALID_YAML`、`UNSUPPORTED_YAML`（如带注释 JSONC、尾逗号、YAML 锚点/流式语法/多文档流）报错时，严禁清空重写整个配置文件；必须保留原文件并提示用户修复或改用 `--client generic` 手动合并。
 4. **禁止使用递归强制删除卸载**：
    - 卸载必须通过 `node ./uninstall.mjs --client <name>` 执行（非递归，仅删除清单记录的 MIC 自管文件）。
    - 严禁对 `~/.workbuddy/skills/`、`~/.gemini/config/plugins/` 或用户配置目录执行 `rm -rf` / `Remove-Item -Recurse -Force`，避免误删用户自建的技能或插件文件。
-5. **默认保留用户数据**：
+5. **默认保留用户数据并主动汇报迁移冲突**：
    - 升级与卸载默认保留 `<MIC_HOME>/data/`（受控原图、批注与历史记录）。
+   - 执行 `--upgrade` 后必须检查返回结果中的 `migration.warnings` 与 `migration.conflicts`；若存在冲突，必须原样告知用户冲突数量、冲突副本存放路径与恢复方式。
    - 仅当用户**明确主动要求**彻底清除个人历史数据时，才可使用 `--purge-data --confirm-purge CONFIRM_PURGE_MIC_USER_DATA`。
 
 ---

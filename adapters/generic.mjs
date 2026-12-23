@@ -5,7 +5,10 @@
  *
  * Safety Guarantees:
  * - NEVER overwrites or deletes an existing file at `--snippet-out` unless ownership is proven
- *   via `install-manifest.json` SHA-256 or strict single-server MIC snippet structure.
+ *   via an `install-manifest.json` SHA-256 record (matching the file's unmodified digest).
+ * - Matching a MIC-like JSON structure alone is NOT sufficient to overwrite or delete a user file.
+ * - If an unowned existing file happens to match the generated snippet byte-for-byte, it may be
+ *   reused without modification, but MIC does NOT claim ownership or deletion rights over it.
  * - NEVER uses an empty SHA-256 fingerprint as a deletion basis.
  */
 import fs from 'node:fs';
@@ -25,9 +28,11 @@ import {
   resolveVerificationStatus,
 } from './shared.mjs';
 
+const SHA256_HEX_REGEX = /^[a-f0-9]{64}$/i;
+
 const VERIFICATION_BY_PLATFORM = {
-  darwin: 'verified',
-  win32: 'verified',
+  darwin: 'pending_real_device',
+  win32: 'pending_real_device',
   linux: 'pending_real_device',
 };
 
@@ -39,27 +44,10 @@ function resolveGenericSnippetPath(envPaths, options = {}) {
 }
 
 /**
- * Verifies whether an existing file at `snippetPath` is owned by MIC's generic snippet adapter.
- * Without a manifest record, requires strict JSON containing ONLY `mcpServers['make-it-clear']`
- * whose entry matches MIC's deterministic runtime signature.
+ * Classifies an existing file when no valid `install-manifest.json` record exists.
+ * Always returns `owned: false`; the `reason` explains why the file is preserved.
  */
-function inspectGenericSnippetOwnership(snippetPath, manifestFileRecord = null) {
-  if (!fs.existsSync(snippetPath)) {
-    return { exists: false, owned: true, modified: false, reason: 'not_present' };
-  }
-  if (!fs.lstatSync(snippetPath).isFile()) {
-    return { exists: true, owned: false, modified: false, reason: 'not_a_regular_file' };
-  }
-
-  const currentSha = sha256File(snippetPath);
-  if (manifestFileRecord && typeof manifestFileRecord.sha256 === 'string' && manifestFileRecord.sha256.length === 64) {
-    if (currentSha === manifestFileRecord.sha256.toLowerCase()) {
-      return { exists: true, owned: true, modified: false, sha256: currentSha, reason: 'manifest_sha256_match' };
-    }
-    return { exists: true, owned: true, modified: true, sha256: currentSha, reason: 'manifest_recorded_but_user_modified' };
-  }
-
-  // No manifest: strictly require a single-server MIC snippet with no foreign servers or extra keys
+function classifyUnverifiedExistingFile(snippetPath, currentSha) {
   try {
     const raw = fs.readFileSync(snippetPath, 'utf8');
     const parsed = parseStrictMcpJson(raw, snippetPath);
@@ -74,10 +62,45 @@ function inspectGenericSnippetOwnership(snippetPath, manifestFileRecord = null) 
     if (!isMicOwnedJsonEntry(parsed.mcpServers[MIC_SERVER_KEY], null)) {
       return { exists: true, owned: false, modified: false, sha256: currentSha, reason: 'foreign_make_it_clear_entry' };
     }
-    return { exists: true, owned: true, modified: false, sha256: currentSha, reason: 'verified_mic_snippet_structure' };
+    return {
+      exists: true,
+      owned: false,
+      modified: false,
+      sha256: currentSha,
+      reason: 'unverified_mic_like_file_without_manifest',
+    };
   } catch {
     return { exists: true, owned: false, modified: false, sha256: currentSha, reason: 'unparseable_or_non_mic_file' };
   }
+}
+
+/**
+ * Verifies whether an existing file at `snippetPath` is owned by MIC's generic snippet adapter.
+ * Ownership for overwrite/deletion strictly requires a valid 64-hex SHA-256 record in
+ * `install-manifest.json`. Without a manifest record, existing files are NEVER considered
+ * MIC-owned (even if their JSON structure looks like a MIC configuration).
+ */
+function inspectGenericSnippetOwnership(snippetPath, manifestFileRecord = null) {
+  if (!fs.existsSync(snippetPath)) {
+    return { exists: false, owned: true, modified: false, reason: 'not_present' };
+  }
+  if (!fs.lstatSync(snippetPath).isFile()) {
+    return { exists: true, owned: false, modified: false, reason: 'not_a_regular_file' };
+  }
+
+  const currentSha = sha256File(snippetPath);
+  if (
+    manifestFileRecord &&
+    typeof manifestFileRecord.sha256 === 'string' &&
+    SHA256_HEX_REGEX.test(manifestFileRecord.sha256)
+  ) {
+    if (currentSha.toLowerCase() === manifestFileRecord.sha256.toLowerCase()) {
+      return { exists: true, owned: true, modified: false, sha256: currentSha, reason: 'manifest_sha256_match' };
+    }
+    return { exists: true, owned: true, modified: true, sha256: currentSha, reason: 'manifest_recorded_but_user_modified' };
+  }
+
+  return classifyUnverifiedExistingFile(snippetPath, currentSha);
 }
 
 export const genericAdapter = {
@@ -92,11 +115,13 @@ export const genericAdapter = {
     'Installs permanent <MIC_HOME>/runtime/ and outputs standard stdio mcpServers JSON; runtime negotiates Tier A (MCP Apps) or Tier B (browser auto-return) automatically via MCP handshake.',
 
   detect(envPaths, options = {}, manifest = null) {
-    const snippetPath = resolveGenericSnippetPath(envPaths, options);
+    const snippetPath = path.resolve(resolveGenericSnippetPath(envPaths, options));
     const exists = fs.existsSync(snippetPath);
     const clientRecord = manifest?.clients?.[this.id] || null;
-    const fileRec = clientRecord?.managedFiles?.[path.resolve(snippetPath)] || null;
+    const fileRec = clientRecord?.managedFiles?.[snippetPath] || null;
     const ownership = exists ? inspectGenericSnippetOwnership(snippetPath, fileRec) : null;
+    const snippetGenerated = Boolean(clientRecord) || (exists && Boolean(ownership?.owned));
+    const runtimeInstalled = fs.existsSync(envPaths.runtimeServerPath);
 
     return {
       clientId: this.id,
@@ -107,7 +132,13 @@ export const genericAdapter = {
       tierLabel: this.tierInfo.label,
       verification: resolveVerificationStatus(VERIFICATION_BY_PLATFORM, envPaths.platform),
       configPath: snippetPath,
-      micConfigured: exists || Boolean(clientRecord),
+      // Generic adapter only outputs a snippet for manual merge — it NEVER configures a host automatically.
+      micConfigured: false,
+      clientConfigured: false,
+      manualMergeRequired: true,
+      snippetExists: exists,
+      snippetGenerated,
+      runtimeInstalled,
       micOwned: exists ? Boolean(ownership?.owned) : Boolean(clientRecord),
     };
   },
@@ -120,7 +151,7 @@ export const genericAdapter = {
     nodePath = process.execPath,
     options = {},
   }) {
-    const snippetPath = resolveGenericSnippetPath(envPaths, options);
+    const snippetPath = path.resolve(resolveGenericSnippetPath(envPaths, options));
     const entry = buildStandardStdioEntry(envPaths, { nodePath, waitOnFallback: true });
     const snippetObj = {
       mcpServers: {
@@ -128,21 +159,21 @@ export const genericAdapter = {
       },
     };
     const serialized = `${JSON.stringify(snippetObj, null, 2)}\n`;
+    const serializedBuf = Buffer.from(serialized, 'utf8');
     const existingClientRecord = existingManifest?.clients?.[this.id] || null;
-    const prevFileRecord = existingClientRecord?.managedFiles?.[path.resolve(snippetPath)] || null;
+    const prevFileRecord = existingClientRecord?.managedFiles?.[snippetPath] || null;
 
-    const existedSame =
-      fs.existsSync(snippetPath) &&
-      fs.lstatSync(snippetPath).isFile() &&
-      fs.readFileSync(snippetPath, 'utf8') === serialized;
+    const existed = fs.existsSync(snippetPath);
+    const isRegularFile = existed && fs.lstatSync(snippetPath).isFile();
+    const existedSame = isRegularFile && Buffer.compare(fs.readFileSync(snippetPath), serializedBuf) === 0;
+    const ownership = inspectGenericSnippetOwnership(snippetPath, prevFileRecord);
 
     let backupPath = null;
-    if (fs.existsSync(snippetPath) && !existedSame) {
-      const ownership = inspectGenericSnippetOwnership(snippetPath, prevFileRecord);
+    if (existed && !existedSame) {
       if (!ownership.owned) {
         throw new ConfigSafetyError(
           'FOREIGN_SAME_NAME_SERVICE',
-          `Refusing to overwrite existing file at ${snippetPath} (${ownership.reason}): file was not created by Make It Clear. Please specify a different "--snippet-out" path.`
+          `Refusing to overwrite existing file at ${snippetPath} (${ownership.reason}): no verified Make It Clear installation manifest record owns this file. Original file preserved unchanged; please specify a different "--snippet-out" path.`
         );
       }
       if (ownership.modified && !allowUpgrade) {
@@ -153,15 +184,29 @@ export const genericAdapter = {
       }
     }
 
-    const existedBefore = fs.existsSync(snippetPath) || Boolean(existingClientRecord);
+    const existedBefore = existed || Boolean(existingClientRecord);
 
     if (!existedSame) {
       const writeRes = tx.backupAndWriteText(snippetPath, serialized, {
-        backup: fs.existsSync(snippetPath),
+        backup: existed,
         mode: 0o600,
       });
       backupPath = writeRes.backupPath || null;
     }
+
+    const reusedExistingUnownedFile = existed && existedSame && !ownership.owned;
+    const claimOwnership = !existed || !existedSame || ownership.owned;
+    const nextManagedFiles = claimOwnership
+      ? {
+          [snippetPath]: {
+            sha256: sha256Buffer(serializedBuf),
+            purpose: 'generic-mcp-snippet',
+            updatedAt: new Date().toISOString(),
+          },
+        }
+      : Object.fromEntries(
+          Object.entries(existingClientRecord?.managedFiles || {}).filter(([p]) => path.resolve(p) !== snippetPath)
+        );
 
     const action = existedSame ? 'unchanged' : existedBefore ? 'updated' : 'created';
     const fp = fingerprintMcpEntry(entry);
@@ -175,6 +220,8 @@ export const genericAdapter = {
       runtimeInstalled: true,
       clientConfigured: false,
       manualMergeRequired: true,
+      reusedExistingUnownedFile,
+      preservedOwnershipReason: reusedExistingUnownedFile ? ownership.reason : null,
       action,
       configPath: snippetPath,
       snippetPath,
@@ -187,16 +234,11 @@ export const genericAdapter = {
             filePath: snippetPath,
             serverKey: MIC_SERVER_KEY,
             fingerprint: fp,
+            ownedFile: claimOwnership,
             lastBackupPath: backupPath,
           },
         ],
-        managedFiles: {
-          [snippetPath]: {
-            sha256: sha256Buffer(Buffer.from(serialized, 'utf8')),
-            purpose: 'generic-mcp-snippet',
-            updatedAt: new Date().toISOString(),
-          },
-        },
+        managedFiles: nextManagedFiles,
         managedDirs: [],
       },
       nextSteps: [
@@ -209,31 +251,31 @@ export const genericAdapter = {
 
   prepareUninstall({ envPaths, manifest, options = {} }) {
     const clientRecord = manifest?.clients?.[this.id] || null;
-    const snippetPath =
-      clientRecord?.configEntries?.[0]?.filePath || resolveGenericSnippetPath(envPaths, options);
+    const snippetPath = path.resolve(
+      options.snippetOut
+        ? options.snippetOut
+        : clientRecord?.configEntries?.[0]?.filePath || resolveGenericSnippetPath(envPaths, options)
+    );
+    const prevFileRecord = clientRecord?.managedFiles?.[snippetPath] || null;
 
-    let fallbackManagedFiles = null;
+    let fallbackManagedFiles = {};
     const preservedUnverifiedFiles = [];
-    let removeAction = fs.existsSync(snippetPath) ? 'removed' : 'not_found';
+    let removeAction = 'not_found';
 
-    if (!clientRecord && fs.existsSync(snippetPath)) {
-      const ownership = inspectGenericSnippetOwnership(snippetPath, null);
-      if (ownership.owned && !ownership.modified && ownership.sha256) {
-        fallbackManagedFiles = {
-          [snippetPath]: {
-            sha256: ownership.sha256,
-            purpose: 'generic-mcp-snippet',
-            updatedAt: new Date().toISOString(),
-          },
-        };
-      } else {
-        // Never delete unverified/foreign files or use an empty fingerprint!
+    if (fs.existsSync(snippetPath)) {
+      const ownership = inspectGenericSnippetOwnership(snippetPath, prevFileRecord);
+      if (!ownership.owned) {
+        // Never delete files without verified manifest ownership (even if JSON looks like MIC)
         fallbackManagedFiles = {};
         removeAction = 'preserved_unverified';
         preservedUnverifiedFiles.push({
           file: snippetPath,
           reason: ownership.reason || 'unverified_ownership_without_manifest',
         });
+      } else if (ownership.modified) {
+        removeAction = 'preserved_modified';
+      } else {
+        removeAction = 'removed';
       }
     }
 

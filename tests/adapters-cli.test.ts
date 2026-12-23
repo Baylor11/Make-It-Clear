@@ -587,6 +587,53 @@ describe('Make It Clear v0.6.0-beta.1 — Extensible Client Adapters & Unified C
     expect(parsedGeneric.result.installed).toBe(false);
     expect(parsedGeneric.result.installStatus).toBe('snippet_generated');
 
+    // 4b. Immediately running --detect after generic snippet generation MUST NOT report
+    //     micConfigured=true or "已真机验证 [已配置 MIC]" — must report "已生成片段，待合并"
+    const detectAfterGenericJson = invokeInstall([
+      '--detect',
+      '--home-dir',
+      docHome,
+      '--mic-home',
+      docMicHome,
+      '--json',
+    ]);
+    expect(detectAfterGenericJson.code).toBe(0);
+    const parsedDetectAfterGeneric = JSON.parse(detectAfterGenericJson.stdout);
+    expect(parsedDetectAfterGeneric.clients.generic.micConfigured).toBe(false);
+    expect(parsedDetectAfterGeneric.clients.generic.clientConfigured).toBe(false);
+    expect(parsedDetectAfterGeneric.clients.generic.snippetExists).toBe(true);
+    expect(parsedDetectAfterGeneric.clients.generic.snippetGenerated).toBe(true);
+    expect(parsedDetectAfterGeneric.clients.generic.runtimeInstalled).toBe(true);
+    expect(parsedDetectAfterGeneric.clients.generic.verification.status).toBe('pending_real_device');
+
+    const detectAfterGenericHuman = invokeInstall([
+      '--detect',
+      '--home-dir',
+      docHome,
+      '--mic-home',
+      docMicHome,
+    ]);
+    expect(detectAfterGenericHuman.code).toBe(0);
+    const genericLine = detectAfterGenericHuman.stdout
+      .split('\n')
+      .find((line) => line.trimStart().startsWith('- generic'));
+    expect(genericLine).toBeTruthy();
+    expect(genericLine).toContain('[已生成片段，待合并]');
+    expect(genericLine).not.toContain('[已配置 MIC]');
+    expect(genericLine).not.toContain('已真机验证');
+
+    // 4c. AI guide documents must use actual runtime error codes (FOREIGN_SAME_NAME_SERVICE, UNSUPPORTED_YAML)
+    const installForAi = fs.readFileSync(path.join(repoRoot, 'INSTALL-FOR-AI.md'), 'utf8');
+    const agentRules = fs.readFileSync(path.join(repoRoot, 'AGENT-RULES.md'), 'utf8');
+    expect(installForAi).not.toContain('FOREIGN_SERVER_COLLISION');
+    expect(agentRules).not.toContain('FOREIGN_SERVER_COLLISION');
+    expect(installForAi).toContain('FOREIGN_SAME_NAME_SERVICE');
+    expect(installForAi).toContain('UNSUPPORTED_YAML');
+    expect(installForAi).toContain('migration.warnings');
+    expect(installForAi).toContain('migration.conflicts');
+    expect(agentRules).toContain('FOREIGN_SAME_NAME_SERVICE');
+    expect(agentRules).toContain('UNSUPPORTED_YAML');
+
     // 5. Normal install returns installed=true, installStatus='installed', runtimeInstalled=true, clientConfigured=true
     const okInstall = invokeInstall([
       '--client',

@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -6,9 +7,10 @@ import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { executeInstall } from '../install.mjs';
+import { executeInstall, runInstallCli } from '../install.mjs';
 import { executeUninstall } from '../uninstall.mjs';
 import { ConfigSafetyError } from '../scripts/lib/configFormats.mjs';
+import { KNOWN_LEGACY_FILE_HASHES } from '../scripts/lib/legacyOwnership.mjs';
 import { resolveEnvPaths } from '../scripts/lib/paths.mjs';
 import { MicSessionStore } from '../src/mcp/sessionStore';
 
@@ -844,8 +846,603 @@ describe('Make It Clear v0.6.0-beta.2 — Legacy Upgrade Migration & Safe Uninst
     });
     expect(unModified.ok).toBe(true);
     expect(fs.existsSync(outSnippet)).toBe(true);
+    expect(unModified.clientResults[0].configAction).toBe('preserved_modified');
     expect(unModified.clientResults[0].preservedModifiedFiles).toEqual(
       expect.arrayContaining([expect.objectContaining({ file: outSnippet })])
     );
+
+    // 3. Normal install -> repeat install -> normal unmodified uninstall deletes MIC-created snippet
+    const cleanHome = path.join(sandboxRoot, 'generic-clean-lifecycle');
+    const cleanMic = path.join(sandboxRoot, 'generic-clean-mic');
+    const cleanSnippet = path.join(sandboxRoot, 'clean-mic-snippet.json');
+    const cleanFirst = executeInstall({
+      client: 'generic',
+      packageRoot: repoRoot,
+      platform: 'darwin',
+      homeDir: cleanHome,
+      micHome: cleanMic,
+      snippetOut: cleanSnippet,
+    });
+    expect(cleanFirst.ok).toBe(true);
+    expect(fs.existsSync(cleanSnippet)).toBe(true);
+
+    const cleanUn = executeUninstall({
+      client: 'generic',
+      platform: 'darwin',
+      homeDir: cleanHome,
+      micHome: cleanMic,
+      snippetOut: cleanSnippet,
+    });
+    expect(cleanUn.ok).toBe(true);
+    expect(cleanUn.clientResults[0].configAction).toBe('removed');
+    expect(fs.existsSync(cleanSnippet)).toBe(false);
+  });
+
+  it('[beta.4 Issue #1: 保护用户手写 generic MCP 配置] never overwrites or deletes unowned MIC-like JSON without manifest, and reusing identical bytes never grants delete permission', () => {
+    // Case A & B: Two isolated dirs with NO manifest, hand-written single-server make-it-clear + custom timeout + custom data dir
+    const dirInstall = path.join(sandboxRoot, 'handwritten-generic-install');
+    const homeInstall = path.join(dirInstall, 'home');
+    const micInstall = path.join(dirInstall, 'MakeItClear');
+    const fileInstall = path.join(dirInstall, 'user-generic-install.json');
+    fs.mkdirSync(dirInstall, { recursive: true });
+    const handWrittenRaw = Buffer.from(
+      `${JSON.stringify(
+        {
+          mcpServers: {
+            'make-it-clear': {
+              command: 'node',
+              args: [
+                path.join(micInstall, 'runtime', 'dist', 'server.mjs'),
+                '--data-dir',
+                path.join(dirInstall, 'my-custom-data'),
+              ],
+              timeout: 420000,
+            },
+          },
+        },
+        null,
+        2
+      )}\n`,
+      'utf8'
+    );
+    fs.writeFileSync(fileInstall, handWrittenRaw);
+
+    // Install pointing --snippet-out to hand-written config MUST fail safely and keep bytes identical
+    expectSafetyErrorCode(
+      () =>
+        executeInstall({
+          client: 'generic',
+          packageRoot: repoRoot,
+          platform: 'darwin',
+          homeDir: homeInstall,
+          micHome: micInstall,
+          snippetOut: fileInstall,
+        }),
+      'FOREIGN_SAME_NAME_SERVICE'
+    );
+    expect(Buffer.compare(fs.readFileSync(fileInstall), handWrittenRaw)).toBe(0);
+
+    // Uninstall pointing --snippet-out to hand-written config MUST keep bytes identical and report reason
+    const dirUninstall = path.join(sandboxRoot, 'handwritten-generic-uninstall');
+    const homeUninstall = path.join(dirUninstall, 'home');
+    const micUninstall = path.join(dirUninstall, 'MakeItClear');
+    const fileUninstall = path.join(dirUninstall, 'user-generic-uninstall.json');
+    fs.mkdirSync(dirUninstall, { recursive: true });
+    const handWrittenRaw2 = Buffer.from(
+      `${JSON.stringify(
+        {
+          mcpServers: {
+            'make-it-clear': {
+              command: 'node',
+              args: [
+                path.join(micUninstall, 'runtime', 'dist', 'server.mjs'),
+                '--data-dir',
+                path.join(dirUninstall, 'my-custom-data-2'),
+              ],
+              timeout: 420000,
+            },
+          },
+        },
+        null,
+        2
+      )}\n`,
+      'utf8'
+    );
+    fs.writeFileSync(fileUninstall, handWrittenRaw2);
+
+    const unHandwritten = executeUninstall({
+      client: 'generic',
+      platform: 'darwin',
+      homeDir: homeUninstall,
+      micHome: micUninstall,
+      snippetOut: fileUninstall,
+    });
+    expect(unHandwritten.ok).toBe(true);
+    expect(fs.existsSync(fileUninstall)).toBe(true);
+    expect(Buffer.compare(fs.readFileSync(fileUninstall), handWrittenRaw2)).toBe(0);
+    expect(unHandwritten.clientResults[0].configAction).toBe('preserved_unverified');
+    expect(unHandwritten.clientResults[0].preservedUnverifiedFiles).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          file: path.resolve(fileUninstall),
+          reason: 'unverified_mic_like_file_without_manifest',
+        }),
+      ])
+    );
+
+    // Case C: Multi-server JSON (includes make-it-clear + another server) without manifest
+    const dirMulti = path.join(sandboxRoot, 'handwritten-generic-multi');
+    const fileMulti = path.join(dirMulti, 'multi-servers.json');
+    fs.mkdirSync(dirMulti, { recursive: true });
+    const multiRaw = Buffer.from(
+      `${JSON.stringify(
+        {
+          mcpServers: {
+            'make-it-clear': {
+              command: process.execPath,
+              args: [path.join(dirMulti, 'MakeItClear', 'runtime', 'dist', 'server.mjs')],
+            },
+            otherServer: {
+              command: 'npx',
+              args: ['-y', '@example/other-mcp'],
+            },
+          },
+        },
+        null,
+        2
+      )}\n`,
+      'utf8'
+    );
+    fs.writeFileSync(fileMulti, multiRaw);
+
+    expectSafetyErrorCode(
+      () =>
+        executeInstall({
+          client: 'generic',
+          packageRoot: repoRoot,
+          platform: 'darwin',
+          homeDir: path.join(dirMulti, 'home'),
+          micHome: path.join(dirMulti, 'MakeItClear'),
+          snippetOut: fileMulti,
+        }),
+      'FOREIGN_SAME_NAME_SERVICE'
+    );
+    expect(Buffer.compare(fs.readFileSync(fileMulti), multiRaw)).toBe(0);
+
+    const unMulti = executeUninstall({
+      client: 'generic',
+      platform: 'darwin',
+      homeDir: path.join(dirMulti, 'home'),
+      micHome: path.join(dirMulti, 'MakeItClear'),
+      snippetOut: fileMulti,
+    });
+    expect(unMulti.ok).toBe(true);
+    expect(Buffer.compare(fs.readFileSync(fileMulti), multiRaw)).toBe(0);
+    expect(unMulti.clientResults[0].preservedUnverifiedFiles).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          file: path.resolve(fileMulti),
+          reason: 'contains_other_servers',
+        }),
+      ])
+    );
+
+    // Case D: Unowned existing file happens to match generated snippet byte-for-byte
+    // -> install may reuse it, but MUST NOT claim delete permission on later uninstall!
+    const dirReuse = path.join(sandboxRoot, 'handwritten-generic-identical');
+    const homeReuse = path.join(dirReuse, 'home');
+    const micReuse = path.join(dirReuse, 'MakeItClear');
+    const fileReuse = path.join(dirReuse, 'identical-user-snippet.json');
+    fs.mkdirSync(dirReuse, { recursive: true });
+    const envReuse = resolveEnvPaths({ platform: 'darwin', homeDir: homeReuse, micHome: micReuse });
+    const identicalRaw = Buffer.from(
+      `${JSON.stringify(
+        {
+          mcpServers: {
+            'make-it-clear': {
+              command: process.execPath,
+              args: [
+                envReuse.runtimeServerPath,
+                '--data-dir',
+                envReuse.dataDir,
+                '--wait-on-fallback',
+              ],
+            },
+          },
+        },
+        null,
+        2
+      )}\n`,
+      'utf8'
+    );
+    fs.writeFileSync(fileReuse, identicalRaw);
+
+    const reuseInstall = executeInstall({
+      client: 'generic',
+      packageRoot: repoRoot,
+      platform: 'darwin',
+      homeDir: homeReuse,
+      micHome: micReuse,
+      snippetOut: fileReuse,
+    });
+    expect(reuseInstall.ok).toBe(true);
+    if (reuseInstall.mode !== 'install') throw new Error('expected install');
+    expect(reuseInstall.result.action).toBe('unchanged');
+    expect(reuseInstall.result.reusedExistingUnownedFile).toBe(true);
+    expect(reuseInstall.result.preservedOwnershipReason).toBe('unverified_mic_like_file_without_manifest');
+    expect(Buffer.compare(fs.readFileSync(fileReuse), identicalRaw)).toBe(0);
+
+    // Later uninstall MUST preserve this reused file byte-for-byte!
+    const reuseUninstall = executeUninstall({
+      client: 'generic',
+      platform: 'darwin',
+      homeDir: homeReuse,
+      micHome: micReuse,
+      snippetOut: fileReuse,
+    });
+    expect(reuseUninstall.ok).toBe(true);
+    expect(fs.existsSync(fileReuse)).toBe(true);
+    expect(Buffer.compare(fs.readFileSync(fileReuse), identicalRaw)).toBe(0);
+    expect(reuseUninstall.clientResults[0].configAction).toBe('preserved_unverified');
+    expect(reuseUninstall.clientResults[0].preservedUnverifiedFiles).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          file: path.resolve(fileReuse),
+          reason: 'unverified_mic_like_file_without_manifest',
+        }),
+      ])
+    );
+  });
+
+  it('[beta.4 Issue #2: 真实无 version.json 旧版 Antigravity 升级与未知来源保护] refuses unverified no-manifest files with manual migration guidance, and upgrades authentic v0.5.0-alpha.2 without version.json', () => {
+    // 1. Verified official v0.5.0-alpha.2 macOS & Windows/All dist/server.mjs digests must both be registered
+    expect(KNOWN_LEGACY_FILE_HASHES['dist/server.mjs']).toContain(
+      '196e56d4e19bed277acd7f011d8c14fc76a9c9bfd3e7556f68a36f87af67c9d5'
+    );
+    expect(KNOWN_LEGACY_FILE_HASHES['dist/server.mjs']).toContain(
+      '50d86b3fb9adb98ae29fdbdc8f4604c2ab63f2b0b0ff3900638b067e96019e4a'
+    );
+
+    // 2. Without version.json and without install-manifest.json: a dir whose dist/server.mjs only
+    //    contains MIC keywords (not an official hash) MUST be rejected with manual migration guidance
+    const unverifiedHome = path.join(sandboxRoot, 'agy-no-version-unverified');
+    const unverifiedMic = path.join(sandboxRoot, 'mic-no-version-unverified');
+    const unverifiedPluginDir = path.join(unverifiedHome, '.gemini', 'config', 'plugins', 'make-it-clear');
+    createLegacyAntigravityPluginDir(unverifiedPluginDir);
+    // Remove synthetic version.json to match real v0.5.0-alpha.2 layout
+    fs.unlinkSync(path.join(unverifiedPluginDir, 'version.json'));
+    const unverifiedServerContent = fs.readFileSync(path.join(unverifiedPluginDir, 'dist', 'server.mjs'), 'utf8');
+
+    for (const dryRun of [true, false]) {
+      let caught: unknown = null;
+      try {
+        executeInstall({
+          client: 'antigravity',
+          packageRoot: repoRoot,
+          platform: 'darwin',
+          homeDir: unverifiedHome,
+          micHome: unverifiedMic,
+          dryRun,
+          upgrade: true,
+        });
+      } catch (err) {
+        caught = err;
+      }
+      expect(caught).toBeInstanceOf(ConfigSafetyError);
+      expect((caught as ConfigSafetyError).code).toBe('FOREIGN_SAME_NAME_SERVICE');
+      expect((caught as ConfigSafetyError).message).toMatch(/left untouched/i);
+      expect((caught as ConfigSafetyError).message).toMatch(/back up or move/i);
+      // Original directory must remain untouched
+      expect(fs.readFileSync(path.join(unverifiedPluginDir, 'dist', 'server.mjs'), 'utf8')).toBe(
+        unverifiedServerContent
+      );
+    }
+
+    // 3. When MIC_LEGACY_MAC_ZIP points to the authentic MAC-Universal-Make-It-Clear-v0.5.0-alpha.2.zip,
+    //    run the real legacy install-mac.mjs (produces NO version.json) and verify --dry-run --upgrade and --upgrade
+    const legacyMacZip = process.env.MIC_LEGACY_MAC_ZIP;
+    if (legacyMacZip && fs.existsSync(legacyMacZip) && process.platform !== 'win32') {
+      const realLegacyExtract = path.join(sandboxRoot, 'real-v050-mac-extract');
+      const realHome = path.join(sandboxRoot, 'real-v050-home');
+      const realMic = path.join(sandboxRoot, 'real-v050-mic');
+      fs.mkdirSync(realLegacyExtract, { recursive: true });
+      fs.mkdirSync(path.join(realHome, '.gemini', 'config', 'plugins'), { recursive: true });
+      execFileSync('unzip', ['-q', legacyMacZip, '-d', realLegacyExtract]);
+      const pkgDir = path.join(realLegacyExtract, fs.readdirSync(realLegacyExtract)[0]);
+
+      execFileSync(process.execPath, [path.join(pkgDir, 'install-mac.mjs'), '--client', 'antigravity'], {
+        env: { ...process.env, HOME: realHome },
+        stdio: 'pipe',
+      });
+
+      const realPluginDir = path.join(realHome, '.gemini', 'config', 'plugins', 'make-it-clear');
+      expect(fs.existsSync(path.join(realPluginDir, 'version.json'))).toBe(false);
+
+      // Add a user custom file that must survive upgrade
+      const userCustomFile = path.join(realPluginDir, 'my-notes.txt');
+      fs.writeFileSync(userCustomFile, 'keep-my-notes\n', 'utf8');
+
+      // --dry-run --upgrade must succeed without mutating disk
+      const dryUpgrade = executeInstall({
+        client: 'antigravity',
+        packageRoot: repoRoot,
+        platform: 'darwin',
+        homeDir: realHome,
+        micHome: realMic,
+        dryRun: true,
+        upgrade: true,
+      });
+      expect(dryUpgrade.ok).toBe(true);
+      expect(fs.existsSync(path.join(realPluginDir, 'version.json'))).toBe(false);
+
+      // Real --upgrade must succeed, preserve user file, and install current version
+      const realUpgrade = executeInstall({
+        client: 'antigravity',
+        packageRoot: repoRoot,
+        platform: 'darwin',
+        homeDir: realHome,
+        micHome: realMic,
+        upgrade: true,
+      });
+      expect(realUpgrade.ok).toBe(true);
+      if (realUpgrade.mode !== 'install') throw new Error('expected install');
+      expect(realUpgrade.result.action).toBe('updated');
+      expect(fs.existsSync(path.join(realPluginDir, 'version.json'))).toBe(true);
+      expect(fs.readFileSync(userCustomFile, 'utf8')).toBe('keep-my-notes\n');
+    }
+  });
+
+  it('[beta.4 Issue #3: 迁移时独立比较未提交草稿与双向冲突提示] migrates single-sided uncommitted drafts in BOTH upgrade orders, preserves both sides on diverged drafts/rev2 without timestamp overwrite, and reports conflicts in human & JSON CLI output', () => {
+    const setupSharedLegacyClients = (caseName: string) => {
+      const caseRoot = path.join(sandboxRoot, caseName);
+      const homeDir = path.join(caseRoot, 'home');
+      const micHome = path.join(caseRoot, 'MakeItClear');
+      const dshHomeDir = path.join(homeDir, '.dsh');
+      const legacyDataDir = path.join(caseRoot, 'legacy-pkg', 'mic-data');
+      const legacyServerPath = path.join(caseRoot, 'legacy-pkg', 'make-it-clear', 'dist', 'server.mjs');
+      fs.mkdirSync(path.dirname(legacyServerPath), { recursive: true });
+      fs.writeFileSync(legacyServerPath, '// legacy\n', 'utf8');
+
+      const legacyStore = new MicSessionStore(legacyDataDir);
+      const session = legacyStore.openSession({ demo: true, title: '草稿迁移测试图' });
+      legacyStore.submit({
+        sessionId: session.sessionId,
+        imageVersion: session.imageVersion,
+        revision: 1,
+        annotations: [{ id: 'a1', x: 0.2, y: 0.3, text: '第一版正式批注' }],
+      });
+
+      const wbDir = path.join(homeDir, '.workbuddy');
+      fs.mkdirSync(wbDir, { recursive: true });
+      fs.writeFileSync(
+        path.join(wbDir, 'mcp.json'),
+        JSON.stringify(
+          {
+            mcpServers: {
+              'make-it-clear': {
+                command: process.execPath,
+                args: [legacyServerPath, '--data-dir', legacyDataDir, '--wait-on-fallback'],
+              },
+            },
+          },
+          null,
+          2
+        ),
+        'utf8'
+      );
+
+      const patchFile = path.join(dshHomeDir, 'profiles', 'web', 'cordis.patch.yml');
+      fs.mkdirSync(path.dirname(patchFile), { recursive: true });
+      fs.writeFileSync(
+        patchFile,
+        [
+          '- insert:',
+          '    - name: "@deepseek-ai/dsh-mcp-client"',
+          '      id: mcp-make-it-clear',
+          '      config:',
+          '        serverName: mic',
+          '        transport: stdio',
+          `        command: ${JSON.stringify(process.execPath)}`,
+          '        args:',
+          `          - ${JSON.stringify(legacyServerPath)}`,
+          "          - '--data-dir'",
+          `          - ${JSON.stringify(legacyDataDir)}`,
+          "          - '--wait-on-fallback'",
+          '        toolCallTimeoutMs: 300000',
+          '',
+        ].join('\n'),
+        'utf8'
+      );
+
+      return { homeDir, micHome, dshHomeDir, legacyDataDir, session };
+    };
+
+    // 1. Both upgrade orders: single-sided uncommitted draft in un-upgraded client MUST migrate cleanly,
+    //    and repeat migration stays idempotent (already_up_to_date)
+    for (const order of [
+      ['workbuddy', 'deepseek'],
+      ['deepseek', 'workbuddy'],
+    ] as const) {
+      const ctx = setupSharedLegacyClients(`draft-single-${order[0]}-then-${order[1]}`);
+      const first = executeInstall({
+        client: order[0],
+        packageRoot: repoRoot,
+        platform: 'darwin',
+        homeDir: ctx.homeDir,
+        micHome: ctx.micHome,
+        dshHomeDir: ctx.dshHomeDir,
+        upgrade: true,
+      });
+      expect(first.ok).toBe(true);
+
+      // Un-upgraded 2nd client saves an uncommitted draft in legacyDataDir (still rev 1)
+      const oldStoreAfter = new MicSessionStore(ctx.legacyDataDir);
+      oldStoreAfter.saveDraft(ctx.session.sessionId, ctx.session.imageVersion, [
+        { id: 'a1', x: 0.2, y: 0.3, text: `来自未升级 ${order[1]} 的新草稿文字` },
+      ]);
+
+      const second = executeInstall({
+        client: order[1],
+        packageRoot: repoRoot,
+        platform: 'darwin',
+        homeDir: ctx.homeDir,
+        micHome: ctx.micHome,
+        dshHomeDir: ctx.dshHomeDir,
+        upgrade: true,
+      });
+      expect(second.ok).toBe(true);
+      if (second.mode !== 'install') throw new Error('expected install');
+      expect(second.result.migration?.migrated).toBe(true);
+      expect(second.result.migration?.mergedSessions).toContain(ctx.session.sessionId);
+      expect(second.result.migration?.conflicts || []).toHaveLength(0);
+
+      // Verify target store now has the migrated draft AND still has rev 1 intact
+      const envPaths = resolveEnvPaths({
+        platform: 'darwin',
+        homeDir: ctx.homeDir,
+        micHome: ctx.micHome,
+        dshHomeDir: ctx.dshHomeDir,
+      });
+      const newStore = new MicSessionStore(envPaths.dataDir);
+      const migratedSession = newStore.getSession(ctx.session.sessionId);
+      expect(migratedSession.draftAnnotations[0]?.text).toBe(`来自未升级 ${order[1]} 的新草稿文字`);
+      expect(newStore.getSubmission(ctx.session.sessionId, 1).summaryText).toContain('第一版正式批注');
+
+      // Repeat upgrade must be idempotent (no new migration, no conflict)
+      const repeat = executeInstall({
+        client: order[1],
+        packageRoot: repoRoot,
+        platform: 'darwin',
+        homeDir: ctx.homeDir,
+        micHome: ctx.micHome,
+        dshHomeDir: ctx.dshHomeDir,
+        upgrade: true,
+      });
+      expect(repeat.ok).toBe(true);
+      if (repeat.mode !== 'install') throw new Error('expected install');
+      expect(repeat.result.migration?.conflicts || []).toHaveLength(0);
+    }
+
+    // 2. Both sides edited different uncommitted drafts -> MUST conflict (NO timestamp overwrite),
+    //    preserve both, and show warning + conflict count + path + recovery hint in human CLI output!
+    const bothDrafts = setupSharedLegacyClients('draft-both-diverged');
+    executeInstall({
+      client: 'workbuddy',
+      packageRoot: repoRoot,
+      platform: 'darwin',
+      homeDir: bothDrafts.homeDir,
+      micHome: bothDrafts.micHome,
+      dshHomeDir: bothDrafts.dshHomeDir,
+      upgrade: true,
+    });
+    const envBoth = resolveEnvPaths({
+      platform: 'darwin',
+      homeDir: bothDrafts.homeDir,
+      micHome: bothDrafts.micHome,
+      dshHomeDir: bothDrafts.dshHomeDir,
+    });
+    const targetStoreBoth = new MicSessionStore(envBoth.dataDir);
+    targetStoreBoth.saveDraft(bothDrafts.session.sessionId, bothDrafts.session.imageVersion, [
+      { id: 'a1', x: 0.2, y: 0.3, text: '新版 WorkBuddy 草稿' },
+    ]);
+    const legacyStoreBoth = new MicSessionStore(bothDrafts.legacyDataDir);
+    legacyStoreBoth.saveDraft(bothDrafts.session.sessionId, bothDrafts.session.imageVersion, [
+      { id: 'a1', x: 0.2, y: 0.3, text: '旧版 DeepSeek 不同草稿' },
+    ]);
+
+    const humanOutLines: string[] = [];
+    const cliCode = runInstallCli(
+      [
+        '--client',
+        'deepseek',
+        '--platform',
+        'darwin',
+        '--home-dir',
+        bothDrafts.homeDir,
+        '--mic-home',
+        bothDrafts.micHome,
+        '--dsh-home',
+        bothDrafts.dshHomeDir,
+        '--upgrade',
+      ],
+      { stdout: (m) => humanOutLines.push(m), stderr: (m) => humanOutLines.push(m) }
+    );
+    expect(cliCode).toBe(0);
+    const humanOut = humanOutLines.join('\n');
+    expect(humanOut).toContain('迁移冲突警告');
+    expect(humanOut).toContain('1 项冲突');
+    expect(humanOut).toContain('diverged_uncommitted_draft');
+    expect(humanOut).toContain('冲突副本:');
+    expect(humanOut).toContain('恢复方式:');
+
+    // Target draft MUST remain untouched and conflict copy MUST hold legacy draft
+    const targetAfterBoth = new MicSessionStore(envBoth.dataDir).getSession(bothDrafts.session.sessionId);
+    expect(targetAfterBoth.draftAnnotations[0]?.text).toBe('新版 WorkBuddy 草稿');
+    const conflictFiles = fs.readdirSync(path.join(envBoth.dataDir, 'conflicts'));
+    expect(conflictFiles.length).toBe(1);
+    const conflictCopy = JSON.parse(
+      fs.readFileSync(path.join(envBoth.dataDir, 'conflicts', conflictFiles[0]), 'utf8')
+    );
+    expect(conflictCopy.draftAnnotations[0]?.text).toBe('旧版 DeepSeek 不同草稿');
+
+    // 3. Both sides submitted DIFFERENT rev 2 -> JSON & human CLI output both report conflict count, path & recovery
+    const bothRev2 = setupSharedLegacyClients('rev2-both-diverged');
+    executeInstall({
+      client: 'deepseek',
+      packageRoot: repoRoot,
+      platform: 'darwin',
+      homeDir: bothRev2.homeDir,
+      micHome: bothRev2.micHome,
+      dshHomeDir: bothRev2.dshHomeDir,
+      upgrade: true,
+    });
+    const envRev2 = resolveEnvPaths({
+      platform: 'darwin',
+      homeDir: bothRev2.homeDir,
+      micHome: bothRev2.micHome,
+      dshHomeDir: bothRev2.dshHomeDir,
+    });
+    new MicSessionStore(envRev2.dataDir).submit({
+      sessionId: bothRev2.session.sessionId,
+      imageVersion: bothRev2.session.imageVersion,
+      revision: 2,
+      annotations: [{ id: 'r2-new', x: 0.4, y: 0.4, text: '新版 DeepSeek 第二版' }],
+    });
+    new MicSessionStore(bothRev2.legacyDataDir).submit({
+      sessionId: bothRev2.session.sessionId,
+      imageVersion: bothRev2.session.imageVersion,
+      revision: 2,
+      annotations: [{ id: 'r2-old', x: 0.6, y: 0.6, text: '旧版 WorkBuddy 不同第二版' }],
+    });
+
+    const rev2JsonOut: string[] = [];
+    const rev2JsonCode = runInstallCli(
+      [
+        '--client',
+        'workbuddy',
+        '--platform',
+        'darwin',
+        '--home-dir',
+        bothRev2.homeDir,
+        '--mic-home',
+        bothRev2.micHome,
+        '--dsh-home',
+        bothRev2.dshHomeDir,
+        '--upgrade',
+        '--json',
+      ],
+      { stdout: (m) => rev2JsonOut.push(m), stderr: (m) => rev2JsonOut.push(m) }
+    );
+    expect(rev2JsonCode).toBe(0);
+    const parsedRev2 = JSON.parse(rev2JsonOut.join('\n'));
+    expect(parsedRev2.result.migration.conflictCount).toBe(1);
+    expect(parsedRev2.result.migration.conflicts[0].reason).toBe('diverged_revision_history');
+    expect(parsedRev2.result.migration.conflicts[0].recoveryHint).toContain('Compare target');
+    expect(fs.existsSync(parsedRev2.result.migration.conflicts[0].preservedLegacyCopy)).toBe(true);
+    expect(parsedRev2.result.migration.warnings.length).toBeGreaterThan(0);
+
+    // Verify target rev 2 is intact
+    const targetRev2Sub = new MicSessionStore(envRev2.dataDir).getSubmission(bothRev2.session.sessionId, 2);
+    expect(targetRev2Sub.summaryText).toContain('新版 DeepSeek 第二版');
   });
 });

@@ -20,7 +20,8 @@ import { sha256File } from './transaction.mjs';
 
 /**
  * Known official SHA-256 digests from prior published MIC builds
- * (`v0.5.0-alpha.2` and `v0.6.0-beta.1`), keyed by bundle-relative path.
+ * (`v0.5.0-alpha.2` macOS/Windows/All, `v0.6.0-beta.1`, `v0.6.0-beta.2`, `v0.6.0-beta.3`),
+ * keyed by bundle-relative path.
  */
 export const KNOWN_LEGACY_FILE_HASHES = Object.freeze({
   'skills/make-it-clear/SKILL.md': Object.freeze([
@@ -28,37 +29,43 @@ export const KNOWN_LEGACY_FILE_HASHES = Object.freeze({
     '8029c94976e71de3f895675454d2ae4ce902d0ca7ac8c6fa4d77eafa120294d3',
     // v0.5.0-alpha.2 AGENT-RULES.md (installed as WorkBuddy skills/make-it-clear/SKILL.md)
     'a582180730184006ea0f76a67493a732bb3093fe3e107045571010e8591204d1',
-    // v0.6.0-beta.1 skills/make-it-clear/SKILL.md
+    // v0.6.0-beta.1 / beta.2 / beta.3 skills/make-it-clear/SKILL.md
     'c2588b94659b4326586a9c3468b8d7d4e29178b4ce1cc14ea73850651f9f4f18',
     // v0.6.0-beta.1 AGENT-RULES.md
     '58d16ea7fe9fd0ff4d1f4a41673df05ead302620b5ea1e13b3957a2c59aefccb',
   ]),
   'plugin.json': Object.freeze([
-    // v0.5.0-alpha.2
+    // v0.5.0-alpha.2 (macOS / Windows / All)
     '652edafac0e11f27027869d610802d95731f9eb3bf6a3c10c73ecd7d906ac07e',
     // v0.6.0-beta.1
     '7f985835135bdebe69ca3b05eeb57139a5142f841d40781693148400ba03ffaa',
     // v0.6.0-beta.2
     'cd829d6816273e30186da3c4b9667b4010a47b6f80a4a867355f05639dabab46',
+    // v0.6.0-beta.3
+    '39ad29e020727164115ee5f86a71a294b390cc8d85f7922d35d25c99323bffb4',
   ]),
   'mcp_config.json': Object.freeze([
-    // v0.5.0-alpha.2, v0.6.0-beta.1, v0.6.0-beta.2
+    // v0.5.0-alpha.2, v0.6.0-beta.1, v0.6.0-beta.2, v0.6.0-beta.3
     '4d727649c68a5f59690fced925a9cc3b2f60a8fa42783eb94f42e93e1db7b14d',
   ]),
   'dist/server.mjs': Object.freeze([
-    // v0.5.0-alpha.2
+    // v0.5.0-alpha.2 (MAC-Universal-Make-It-Clear-v0.5.0-alpha.2.zip, verified from original release archive)
+    '196e56d4e19bed277acd7f011d8c14fc76a9c9bfd3e7556f68a36f87af67c9d5',
+    // v0.5.0-alpha.2 (Windows-Universal & Universal-Make-It-Clear-v0.5.0-alpha.2.zip)
     '50d86b3fb9adb98ae29fdbdc8f4604c2ab63f2b0b0ff3900638b067e96019e4a',
     // v0.6.0-beta.1
     '000e129d05fa1370df7c307f5a9987775d66be0d4d757f916a039281315399d8',
     // v0.6.0-beta.2
     '8329b894771b0f8de484a82721a9c0e4099241596c740867bc1cfc734784bcb4',
+    // v0.6.0-beta.3
+    'bd394be6e3618ca6d7bc054cf9198016df5dfecdfcc1e4615d6bb7307b2e4a5c',
   ]),
   'dist/app.html': Object.freeze([
-    // v0.5.0-alpha.2
+    // v0.5.0-alpha.2 (macOS / Windows / All)
     '2ce1a34d8d01d196fce82216032c7e671e24c167e679cdf36b78e95f32d70bbb',
     // v0.6.0-beta.1
     '1c3c872b9cd720c59fe5b8954f068303403434bb65bfe6faf8379df9f90bd959',
-    // v0.6.0-beta.2
+    // v0.6.0-beta.2 / beta.3
     'fd751bf361fde95f5bdf5f8c15f850c84395299fde8a76b703b205fb00233cc8',
   ]),
   'dist/THIRD-PARTY-NOTICES.txt': Object.freeze([
@@ -78,6 +85,8 @@ export const KNOWN_LEGACY_FILE_HASHES = Object.freeze({
     '7a81a2701dc16576adddcb1ac8cc32f81ca1a937ad2945f1e071aaaec84fcae4',
     // v0.6.0-beta.2
     '94ff685e5fba1a9612d8a9cfe816c2740c2da4df2aff51b836c9e57a4d693fe9',
+    // v0.6.0-beta.3
+    'b138c203e3c700933125c25f20fabb47f508f9cf4d68501afb6b5548db839386',
   ]),
 });
 

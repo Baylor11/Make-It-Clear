@@ -9,6 +9,7 @@ export interface LegacyDataMigrationConflict {
   detail?: string;
   preservedTarget: string;
   preservedLegacyCopy: string;
+  recoveryHint?: string;
 }
 
 export interface LegacyDataMigrationResult {
@@ -21,6 +22,8 @@ export interface LegacyDataMigrationResult {
   migratedSessions?: string[];
   mergedSessions?: string[];
   skippedSessions?: string[];
+  conflictCount?: number;
+  conflictsDir?: string | null;
   conflicts?: LegacyDataMigrationConflict[];
   backups?: string[];
   warnings?: string[];

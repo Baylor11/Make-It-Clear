@@ -474,11 +474,17 @@ function formatDetectHuman(report) {
       : info.detected
         ? '已检测到'
         : '未检测到';
-    const micTag = info.micConfigured
-      ? info.micOwned
-        ? ' [已配置 MIC]'
-        : ' [存在非 MIC 同名配置]'
-      : '';
+    const micTag = info.manualMergeRequired
+      ? info.snippetGenerated
+        ? ' [已生成片段，待合并]'
+        : info.snippetExists
+          ? ' [目标路径存在未验证文件]'
+          : ''
+      : info.micConfigured
+        ? info.micOwned
+          ? ' [已配置 MIC]'
+          : ' [存在非 MIC 同名配置]'
+        : '';
     lines.push(
       `  - ${info.clientId.padEnd(16)} | ${statusTag} | ${info.tier}级 | ${info.verification.label}${micTag}`
     );
@@ -539,10 +545,38 @@ function formatInstallHuman(outcome) {
   if (res.backupPath) {
     lines.push(`  原配置备份:   ${res.backupPath} (0600)`);
   }
-  if (res.migration?.migrated) {
-    lines.push(
-      `  旧版数据迁移: 已迁移 ${res.migration.migratedSessions?.length || 0} 个会话与 ${res.migration.copiedImages?.length || 0} 张图片至 ${res.migration.toDataDir}（旧目录 ${res.migration.fromDataDir} 已完整保留未删除）`
-    );
+  if (res.migration) {
+    const mig = res.migration;
+    const migConflicts = Array.isArray(mig.conflicts) ? mig.conflicts : [];
+    const migWarnings = Array.isArray(mig.warnings) ? mig.warnings : [];
+    if (mig.migrated || migConflicts.length > 0 || migWarnings.length > 0) {
+      const migratedCount = mig.migratedSessions?.length || 0;
+      const mergedCount = mig.mergedSessions?.length || 0;
+      const imageCount = mig.copiedImages?.length || 0;
+      lines.push(
+        `  旧版数据迁移: 新迁移 ${migratedCount} 个会话、合并 ${mergedCount} 个会话、复制 ${imageCount} 张图片至 ${mig.toDataDir}（旧目录 ${mig.fromDataDir} 已完整保留未删除）`
+      );
+      if (migConflicts.length > 0) {
+        lines.push(
+          `  ⚠️ 迁移冲突警告: 检测到 ${migConflicts.length} 项冲突（目标数据已原样保留，未发生覆盖；冲突副本已另存）：`
+        );
+        for (const c of migConflicts) {
+          const targetLabel = c.sessionId ? `会话 ${c.sessionId}` : `图片 ${c.fileName || 'unknown'}`;
+          lines.push(`    - [${c.kind}] ${targetLabel} (${c.reason})${c.detail ? `: ${c.detail}` : ''}`);
+          lines.push(`      目标保留: ${c.preservedTarget}`);
+          lines.push(`      冲突副本: ${c.preservedLegacyCopy}`);
+          lines.push(
+            `      恢复方式: ${c.recoveryHint || `比对目标文件与冲突副本；如需恢复旧版内容，请先备份 ${c.preservedTarget} 后再手动替换并重启客户端。`}`
+          );
+        }
+      }
+      if (migWarnings.length > 0) {
+        lines.push(`  ⚠️ 迁移警告 (${migWarnings.length} 条):`);
+        for (const w of migWarnings) {
+          lines.push(`    - ${w}`);
+        }
+      }
+    }
   }
   if (res.snippet) {
     lines.push('', '标准 MCP 配置片段：', JSON.stringify(res.snippet, null, 2));

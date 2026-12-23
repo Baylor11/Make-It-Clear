@@ -492,7 +492,7 @@ export function installClientManagedFile({
     if (!ownership.owned) {
       throw new ConfigSafetyError(
         'FOREIGN_SAME_NAME_SERVICE',
-        `Refusing to overwrite ${absDest}: existing file could not be verified as created by Make It Clear (${ownership.reason}).`
+        `Refusing to overwrite ${absDest}: existing file could not be verified as an unmodified official Make It Clear file (${ownership.reason}). Original directory and files were left untouched; if this is a custom or manually modified installation, back up or move the existing directory out of the way and re-run install.`
       );
     }
     const existingSha = sha256File(absDest);
@@ -565,7 +565,7 @@ export function installClientManagedTree({
       if (!legacyPluginVerification.recognized) {
         throw new ConfigSafetyError(
           'FOREIGN_SAME_NAME_SERVICE',
-          `Refusing to overwrite directory ${absTarget}: existing directory is not recognized as an authentic Make It Clear installation (${legacyPluginVerification.reason}).`
+          `Refusing to overwrite directory ${absTarget}: existing directory is not recognized as an authentic Make It Clear installation (${legacyPluginVerification.reason}). Original directory was left untouched; back up or move it manually before re-running install.`
         );
       }
     }

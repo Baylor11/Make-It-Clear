@@ -31,6 +31,11 @@ export interface AdapterDetectResult {
   configPath: string | null;
   skillPath?: string;
   micConfigured: boolean;
+  clientConfigured?: boolean;
+  manualMergeRequired?: boolean;
+  snippetExists?: boolean;
+  snippetGenerated?: boolean;
+  runtimeInstalled?: boolean;
   micOwned: boolean;
   parseError?: string;
   honestLimitation?: string;
@@ -54,6 +59,8 @@ export interface AdapterInstallResult {
   runtimeInstalled?: boolean;
   clientConfigured?: boolean;
   manualMergeRequired?: boolean;
+  reusedExistingUnownedFile?: boolean;
+  preservedOwnershipReason?: string | null;
   action: 'created' | 'updated' | 'unchanged' | 'tier_d_standalone_guidance';
   configPath: string | null;
   skillPath?: string;
