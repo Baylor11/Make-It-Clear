@@ -250,7 +250,8 @@ describe('Make It Clear v0.6.0-beta.2 — Bundle Integrity & Release Audit', () 
     } else {
       execFileSync('unzip', ['-q', allZip, '-d', unpackDir]);
     }
-    const pkgRoot = path.join(unpackDir, 'MIC-Universal-All-v0.6.0-beta.3');
+    const nestedRoot = path.join(unpackDir, 'MIC-Universal-All-v0.6.0-beta.3');
+    const pkgRoot = fs.existsSync(path.join(nestedRoot, 'README.md')) ? nestedRoot : unpackDir;
     const brokenLinks: string[] = [];
     const relLinkRegex = /(?:href|src)="(\.\/[^"#?]+)"|\]\((\.\/[^)#?]+)\)/g;
     for (const docName of ['README.md', 'README_EN.md', 'INSTALL-FOR-AI.md']) {
