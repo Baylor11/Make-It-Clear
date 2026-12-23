@@ -143,7 +143,7 @@ export class McpStdioProbeClient {
     this.child.stdin.write(`${payload}\n`);
   }
 
-  async initialize(capabilities = {}, clientInfo = { name: 'mic-smoke-probe', version: '0.6.0-beta.2' }) {
+  async initialize(capabilities = {}, clientInfo = { name: 'mic-smoke-probe', version: '0.6.0-beta.3' }) {
     const res = await this.request('initialize', {
       protocolVersion: '2025-03-26',
       capabilities,
@@ -846,6 +846,6 @@ async function main() {
 if (process.argv[1] && path.resolve(process.argv[1]) === __filename) {
   main().catch((err) => {
     console.error(`[MIC smoke] Fatal error: ${err instanceof Error ? err.message : String(err)}`);
-    process.exit(1);
+    process.exitCode = 1;
   });
 }

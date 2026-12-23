@@ -7,5 +7,5 @@ import { isMainModule, runInstallCli } from './install.mjs';
 export { runInstallCli };
 
 if (isMainModule(import.meta.url)) {
-  process.exit(runInstallCli(process.argv.slice(2)));
+  process.exitCode = runInstallCli(process.argv.slice(2));
 }

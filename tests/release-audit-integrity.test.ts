@@ -63,7 +63,7 @@ describe('Make It Clear v0.6.0-beta.2 — Bundle Integrity & Release Audit', () 
 
     // Sanity: real built bundle passes
     const okResult = verifyRuntimeBundleIntegrity(releaseBundleDir);
-    expect(okResult.version).toBe('0.6.0-beta.2');
+    expect(okResult.version).toBe('0.6.0-beta.3');
 
     // 1. Missing version.json
     const missingManifestDir = validClone();
@@ -108,7 +108,7 @@ describe('Make It Clear v0.6.0-beta.2 — Bundle Integrity & Release Audit', () 
     const emptyFilesDir = validClone();
     fs.writeFileSync(
       path.join(emptyFilesDir, 'version.json'),
-      JSON.stringify({ name: 'make-it-clear', version: '0.6.0-beta.2', files: {} }),
+      JSON.stringify({ name: 'make-it-clear', version: '0.6.0-beta.3', files: {} }),
       'utf8'
     );
     expectSafetyErrorCode(
@@ -208,7 +208,7 @@ describe('Make It Clear v0.6.0-beta.2 — Bundle Integrity & Release Audit', () 
     expect(() => auditStagedTree(secretStage, 'secret-fail.zip')).toThrow(/GitHub personal access token/i);
   });
 
-  it('packs all 4 release archives cleanly when simulated public GitHub owner URL is configured', () => {
+  it('packs all 4 release archives cleanly when simulated public GitHub owner URL is configured', async () => {
     const publicOwner = 'Baylor' + '11';
     const simRepo = path.join(sandboxRoot, 'sim-public-repo');
     copyDir(repoRoot, simRepo);
@@ -228,13 +228,35 @@ describe('Make It Clear v0.6.0-beta.2 — Bundle Integrity & Release Audit', () 
       quiet: true,
     });
 
-    expect(result.version).toBe('0.6.0-beta.2');
+    expect(result.version).toBe('0.6.0-beta.3');
     expect(result.outputs).toHaveLength(4);
     expect(fs.existsSync(path.join(outDir, 'SHA256SUMS.txt'))).toBe(true);
     for (const item of result.outputs) {
       expect(fs.existsSync(item.outZip)).toBe(true);
       expect(item.sizeBytes).toBeGreaterThan(1024);
     }
+
+    // Verify ZERO broken relative links in README.md / README_EN.md / INSTALL-FOR-AI.md inside universal archive
+    const allZip = path.join(outDir, 'MIC-Universal-All-v0.6.0-beta.3.zip');
+    const { execFileSync } = await import('node:child_process');
+    const unpackDir = path.join(sandboxRoot, 'unpacked-all-links');
+    fs.mkdirSync(unpackDir, { recursive: true });
+    execFileSync('unzip', ['-q', allZip, '-d', unpackDir]);
+    const pkgRoot = path.join(unpackDir, 'MIC-Universal-All-v0.6.0-beta.3');
+    const brokenLinks: string[] = [];
+    const relLinkRegex = /(?:href|src)="(\.\/[^"#?]+)"|\]\((\.\/[^)#?]+)\)/g;
+    for (const docName of ['README.md', 'README_EN.md', 'INSTALL-FOR-AI.md']) {
+      const docContent = fs.readFileSync(path.join(pkgRoot, docName), 'utf8');
+      for (const m of docContent.matchAll(relLinkRegex)) {
+        const relTarget = m[1] || m[2];
+        if (!relTarget) continue;
+        const resolved = path.resolve(pkgRoot, relTarget);
+        if (!fs.existsSync(resolved)) {
+          brokenLinks.push(`${docName} -> ${relTarget}`);
+        }
+      }
+    }
+    expect(brokenLinks).toEqual([]);
   });
 
   it('builds a truly self-contained file:// double-click offline HTML with zero external module/script/style refs', () => {

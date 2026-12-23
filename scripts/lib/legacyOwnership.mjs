@@ -38,9 +38,11 @@ export const KNOWN_LEGACY_FILE_HASHES = Object.freeze({
     '652edafac0e11f27027869d610802d95731f9eb3bf6a3c10c73ecd7d906ac07e',
     // v0.6.0-beta.1
     '7f985835135bdebe69ca3b05eeb57139a5142f841d40781693148400ba03ffaa',
+    // v0.6.0-beta.2
+    'cd829d6816273e30186da3c4b9667b4010a47b6f80a4a867355f05639dabab46',
   ]),
   'mcp_config.json': Object.freeze([
-    // v0.5.0-alpha.2 & v0.6.0-beta.1
+    // v0.5.0-alpha.2, v0.6.0-beta.1, v0.6.0-beta.2
     '4d727649c68a5f59690fced925a9cc3b2f60a8fa42783eb94f42e93e1db7b14d',
   ]),
   'dist/server.mjs': Object.freeze([
@@ -48,12 +50,16 @@ export const KNOWN_LEGACY_FILE_HASHES = Object.freeze({
     '50d86b3fb9adb98ae29fdbdc8f4604c2ab63f2b0b0ff3900638b067e96019e4a',
     // v0.6.0-beta.1
     '000e129d05fa1370df7c307f5a9987775d66be0d4d757f916a039281315399d8',
+    // v0.6.0-beta.2
+    '8329b894771b0f8de484a82721a9c0e4099241596c740867bc1cfc734784bcb4',
   ]),
   'dist/app.html': Object.freeze([
     // v0.5.0-alpha.2
     '2ce1a34d8d01d196fce82216032c7e671e24c167e679cdf36b78e95f32d70bbb',
     // v0.6.0-beta.1
     '1c3c872b9cd720c59fe5b8954f068303403434bb65bfe6faf8379df9f90bd959',
+    // v0.6.0-beta.2
+    'fd751bf361fde95f5bdf5f8c15f850c84395299fde8a76b703b205fb00233cc8',
   ]),
   'dist/THIRD-PARTY-NOTICES.txt': Object.freeze([
     '26a93566e0f3c467fa7ad3eeb265b6877d79f2391e09d4ea00db3e56088a2eee',
@@ -68,7 +74,10 @@ export const KNOWN_LEGACY_FILE_HASHES = Object.freeze({
     'a546fc796f2878adcb4728a2fbc7b5d42d436ca27bc0f66f40ab553eb9148cc8',
   ]),
   'version.json': Object.freeze([
+    // v0.6.0-beta.1
     '7a81a2701dc16576adddcb1ac8cc32f81ca1a937ad2945f1e071aaaec84fcae4',
+    // v0.6.0-beta.2
+    '94ff685e5fba1a9612d8a9cfe816c2740c2da4df2aff51b836c9e57a4d693fe9',
   ]),
 });
 
@@ -175,22 +184,41 @@ export function verifyLegacyAntigravityPluginDir(pluginDir) {
     return { recognized: false, version: null, reason: 'server_bundle_unverified', verifiedFiles: new Set() };
   }
 
-  // Build the set of files inside pluginDir whose integrity/ownership is verified
-  const verifiedFiles = new Set(['plugin.json', 'mcp_config.json', 'dist/server.mjs', 'dist/app.html']);
+  // Build the set of files inside pluginDir whose individual integrity/ownership is verified.
+  // NEVER blindly trust the 4 core files just because the directory looks like MIC —
+  // every single file MUST independently match either a known official legacy SHA-256
+  // or a valid `version.json` SHA-256 entry so user customizations are never overwritten or deleted.
+  const verifiedFiles = new Set();
 
-  // If version.json exists and is valid, trust files matching its SHA-256 entries
+  // If version.json exists and is valid, trust individual files matching its SHA-256 entries
   const versionJsonPath = path.join(pluginDir, 'version.json');
   if (fs.existsSync(versionJsonPath)) {
     try {
       const vj = JSON.parse(fs.readFileSync(versionJsonPath, 'utf8'));
-      if (isPlainObject(vj) && isPlainObject(vj.files)) {
-        verifiedFiles.add('version.json');
-        for (const [rel, expectedSha] of Object.entries(vj.files)) {
-          if (!KNOWN_ANTIGRAVITY_PLUGIN_FILES.includes(rel)) continue;
+      if (
+        isPlainObject(vj) &&
+        vj.name === 'make-it-clear' &&
+        typeof vj.version === 'string' &&
+        KNOWN_LEGACY_MIC_VERSION_RE.test(vj.version.trim()) &&
+        isPlainObject(vj.files)
+      ) {
+        const entries = Object.entries(vj.files).filter(([rel]) =>
+          KNOWN_ANTIGRAVITY_PLUGIN_FILES.includes(rel)
+        );
+        let matchedCount = 0;
+        for (const [rel, expectedSha] of entries) {
           const abs = path.join(pluginDir, ...rel.split('/'));
           if (fs.existsSync(abs) && fs.lstatSync(abs).isFile() && sha256File(abs) === String(expectedSha).toLowerCase()) {
             verifiedFiles.add(rel);
+            matchedCount += 1;
           }
+        }
+        // Trust version.json itself only if its hash is known OR all listed core files matched verbatim
+        if (
+          isKnownLegacyFileHash('version.json', sha256File(versionJsonPath)) ||
+          (entries.length > 0 && matchedCount === entries.length)
+        ) {
+          verifiedFiles.add('version.json');
         }
       }
     } catch {

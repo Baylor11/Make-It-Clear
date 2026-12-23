@@ -1,18 +1,26 @@
 /**
- * Legacy MIC User Data Migration Engine (`v0.5.0-alpha.2` -> `v0.6.0-beta.2+`).
+ * Legacy MIC User Data Migration Engine (`v0.5.0-alpha.2` -> `v0.6.0-beta.3+`).
  *
  * Pure Node.js 20+ ESM — zero external dependencies.
  *
  * Safely migrates legacy `mic-data/` directories (referenced by `--data-dir` in older
  * WorkBuddy or DeepSeek configurations) into the permanent `<MIC_HOME>/data/` location:
- * 1. Backs up legacy session metadata (and any colliding target files) before mutating anything.
- * 2. Copies controlled images and generated preview images without deleting or altering legacy data.
- * 3. Rewrites internal paths (`controlledImagePath`, preview image paths, and submission image paths)
- *    inside migrated session JSON files to point to `<MIC_HOME>/data/`.
- * 4. Verifies every migrated session JSON and referenced image file after writing; if verification
- *    fails, throws `ConfigSafetyError` so `InstallTransaction.rollback()` restores everything cleanly.
+ * 1. Backs up legacy session metadata (and any target session before merging) before mutating.
+ * 2. Copies controlled images and previews without deleting or altering legacy data.
+ *    If a target image has the SAME filename but DIFFERENT bytes, preserves the target image
+ *    untouched, writes the legacy image to a content-hashed filename, remaps legacy session
+ *    references to the deduplicated copy, and records an explicit conflict notice.
+ * 3. Compares sessions by `sessionId`, image identity (`imageVersion`), and revision content
+ *    (`revision` + `payloadHash`) — NEVER overwrites newer target history blindly:
+ *    - If target already contains all legacy submissions -> skip (preserve target intact).
+ *    - If legacy is a strictly consistent incremental extension of the same chain -> merge safely.
+ *    - If histories diverge (same revision with different payloadHash, or different imageVersion)
+ *      -> preserve target intact, save legacy copy to `<MIC_HOME>/data/conflicts/`, and report conflict.
+ * 4. Verifies every written/merged session JSON and referenced image file after writing; if
+ *    verification fails, throws `ConfigSafetyError` so `InstallTransaction.rollback()` restores everything.
  * 5. NEVER deletes the user's legacy `mic-data` directory.
  */
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { ConfigSafetyError, isPlainObject } from './configFormats.mjs';
@@ -53,16 +61,24 @@ function isPathInsideDir(candidatePath, baseDir) {
 }
 
 /**
- * Rewrites a path located under `oldDataDir` (or whose basename exists in `targetImagesDir`
- * when matching legacy `images/<file>`) to the equivalent path under `newDataDir`.
+ * Rewrites a path located under `oldDataDir` (or matching `images/<file>`) to the equivalent
+ * path under `newDataDir`, honoring `remappedImageNames` when same-name image collisions occurred.
  */
-function rewriteLegacyDataPath(rawPath, oldDataDir, newDataDir, copiedImageNames) {
+function rewriteLegacyDataPath(rawPath, oldDataDir, newDataDir, copiedImageNames, remappedImageNames) {
   if (typeof rawPath !== 'string' || !rawPath.trim()) return rawPath;
 
   const trimmed = rawPath.trim();
-  // Match exact prefix under oldDataDir
+  const baseName = path.basename(trimmed);
+
+  // If this path points to an image under oldDataDir/images/ that collided with different bytes
   if (isPathInsideDir(trimmed, oldDataDir)) {
     const rel = path.relative(path.resolve(oldDataDir), path.resolve(trimmed));
+    const relSlash = rel.replace(/\\/g, '/');
+    if (relSlash.startsWith('images/') && !relSlash.slice('images/'.length).includes('/')) {
+      const fileName = relSlash.slice('images/'.length);
+      const mapped = remappedImageNames.get(fileName) || fileName;
+      return path.join(path.resolve(newDataDir), 'images', mapped);
+    }
     return path.join(path.resolve(newDataDir), rel);
   }
 
@@ -72,49 +88,40 @@ function rewriteLegacyDataPath(rawPath, oldDataDir, newDataDir, copiedImageNames
   const markerIdx = normalizedSlash.lastIndexOf(imagesMarker);
   if (markerIdx !== -1) {
     const fileName = normalizedSlash.slice(markerIdx + imagesMarker.length);
-    if (fileName && !fileName.includes('/') && copiedImageNames.has(fileName)) {
-      return path.join(path.resolve(newDataDir), 'images', fileName);
+    if (fileName && !fileName.includes('/')) {
+      if (remappedImageNames.has(fileName)) {
+        return path.join(path.resolve(newDataDir), 'images', remappedImageNames.get(fileName));
+      }
+      if (copiedImageNames.has(fileName)) {
+        return path.join(path.resolve(newDataDir), 'images', fileName);
+      }
     }
+  }
+
+  if (remappedImageNames.has(baseName) && normalizedSlash.includes('images')) {
+    return path.join(path.resolve(newDataDir), 'images', remappedImageNames.get(baseName));
   }
 
   return rawPath;
 }
 
-function rewriteSessionRecordPaths(session, oldDataDir, newDataDir, copiedImageNames) {
+function rewriteSessionRecordPaths(session, oldDataDir, newDataDir, copiedImageNames, remappedImageNames) {
   const cloned = JSON.parse(JSON.stringify(session));
 
+  const rw = (p) => rewriteLegacyDataPath(p, oldDataDir, newDataDir, copiedImageNames, remappedImageNames);
+
   if (typeof cloned.controlledImagePath === 'string') {
-    cloned.controlledImagePath = rewriteLegacyDataPath(
-      cloned.controlledImagePath,
-      oldDataDir,
-      newDataDir,
-      copiedImageNames
-    );
+    cloned.controlledImagePath = rw(cloned.controlledImagePath);
   }
   if (typeof cloned.previewImagePath === 'string') {
-    cloned.previewImagePath = rewriteLegacyDataPath(
-      cloned.previewImagePath,
-      oldDataDir,
-      newDataDir,
-      copiedImageNames
-    );
+    cloned.previewImagePath = rw(cloned.previewImagePath);
   }
   if (typeof cloned.previewPath === 'string') {
-    cloned.previewPath = rewriteLegacyDataPath(
-      cloned.previewPath,
-      oldDataDir,
-      newDataDir,
-      copiedImageNames
-    );
+    cloned.previewPath = rw(cloned.previewPath);
   }
   // Preserve user's original sourceRef unless it literally resided inside oldDataDir
   if (typeof cloned.sourceRef === 'string' && isPathInsideDir(cloned.sourceRef, oldDataDir)) {
-    cloned.sourceRef = rewriteLegacyDataPath(
-      cloned.sourceRef,
-      oldDataDir,
-      newDataDir,
-      copiedImageNames
-    );
+    cloned.sourceRef = rw(cloned.sourceRef);
   }
 
   if (Array.isArray(cloned.submissions)) {
@@ -122,58 +129,165 @@ function rewriteSessionRecordPaths(session, oldDataDir, newDataDir, copiedImageN
       if (!isPlainObject(sub)) continue;
       if (isPlainObject(sub.image)) {
         if (typeof sub.image.controlledImagePath === 'string') {
-          sub.image.controlledImagePath = rewriteLegacyDataPath(
-            sub.image.controlledImagePath,
-            oldDataDir,
-            newDataDir,
-            copiedImageNames
-          );
+          sub.image.controlledImagePath = rw(sub.image.controlledImagePath);
         }
         if (typeof sub.image.previewImagePath === 'string') {
-          sub.image.previewImagePath = rewriteLegacyDataPath(
-            sub.image.previewImagePath,
-            oldDataDir,
-            newDataDir,
-            copiedImageNames
-          );
+          sub.image.previewImagePath = rw(sub.image.previewImagePath);
         }
         if (typeof sub.image.previewPath === 'string') {
-          sub.image.previewPath = rewriteLegacyDataPath(
-            sub.image.previewPath,
-            oldDataDir,
-            newDataDir,
-            copiedImageNames
-          );
+          sub.image.previewPath = rw(sub.image.previewPath);
         }
         if (typeof sub.image.sourceRef === 'string' && isPathInsideDir(sub.image.sourceRef, oldDataDir)) {
-          sub.image.sourceRef = rewriteLegacyDataPath(
-            sub.image.sourceRef,
-            oldDataDir,
-            newDataDir,
-            copiedImageNames
-          );
+          sub.image.sourceRef = rw(sub.image.sourceRef);
         }
       }
       if (typeof sub.controlledImagePath === 'string') {
-        sub.controlledImagePath = rewriteLegacyDataPath(
-          sub.controlledImagePath,
-          oldDataDir,
-          newDataDir,
-          copiedImageNames
-        );
+        sub.controlledImagePath = rw(sub.controlledImagePath);
       }
       if (typeof sub.previewImagePath === 'string') {
-        sub.previewImagePath = rewriteLegacyDataPath(
-          sub.previewImagePath,
-          oldDataDir,
-          newDataDir,
-          copiedImageNames
-        );
+        sub.previewImagePath = rw(sub.previewImagePath);
       }
     }
   }
 
   return cloned;
+}
+
+function computeSubmissionContentDigest(sub) {
+  if (typeof sub?.payloadHash === 'string' && sub.payloadHash.trim()) {
+    return sub.payloadHash.trim();
+  }
+  const canonical = JSON.stringify({
+    revision: sub?.revision ?? null,
+    imageVersion: sub?.imageVersion ?? null,
+    annotations: Array.isArray(sub?.annotations) ? sub.annotations : [],
+    summaryText: typeof sub?.summaryText === 'string' ? sub.summaryText : '',
+  });
+  return crypto.createHash('sha256').update(canonical).digest('hex').slice(0, 16);
+}
+
+/**
+ * Compares an existing target session with an incoming legacy session (same `sessionId`).
+ * Never decides blindly by revision number alone:
+ * - Image identity mismatch (`imageVersion` differs or image bytes differ) -> `conflict`
+ * - Any shared revision with different content digest -> `conflict`
+ * - Target already contains every revision from legacy (and identical drafts or newer history) -> `skip_already_contained`
+ * - Legacy has additional consistent revisions on the same chain -> `merge`
+ */
+function reconcileSessionHistories(existingSession, legacyRewritten) {
+  // 1. Verify image identity
+  const existingImgVer = typeof existingSession.imageVersion === 'string' ? existingSession.imageVersion : '';
+  const legacyImgVer = typeof legacyRewritten.imageVersion === 'string' ? legacyRewritten.imageVersion : '';
+  if (existingImgVer && legacyImgVer && existingImgVer !== legacyImgVer) {
+    return {
+      decision: 'conflict',
+      reason: 'image_version_mismatch',
+      detail: `Existing imageVersion (${existingImgVer}) differs from legacy (${legacyImgVer}).`,
+    };
+  }
+
+  // Also check if controlledImagePath points to two different image files with different bytes
+  if (
+    typeof existingSession.controlledImagePath === 'string' &&
+    typeof legacyRewritten.controlledImagePath === 'string' &&
+    fs.existsSync(existingSession.controlledImagePath) &&
+    fs.existsSync(legacyRewritten.controlledImagePath) &&
+    normalizePathForCompare(existingSession.controlledImagePath) !==
+      normalizePathForCompare(legacyRewritten.controlledImagePath) &&
+    sha256File(existingSession.controlledImagePath) !== sha256File(legacyRewritten.controlledImagePath)
+  ) {
+    return {
+      decision: 'conflict',
+      reason: 'image_content_mismatch',
+      detail: 'Controlled image bytes differ between target and legacy session.',
+    };
+  }
+
+  const existingSubs = Array.isArray(existingSession.submissions) ? existingSession.submissions : [];
+  const legacySubs = Array.isArray(legacyRewritten.submissions) ? legacyRewritten.submissions : [];
+
+  const existingByRev = new Map();
+  for (const s of existingSubs) {
+    if (isPlainObject(s) && Number.isInteger(s.revision)) {
+      existingByRev.set(s.revision, s);
+    }
+  }
+  const legacyByRev = new Map();
+  for (const s of legacySubs) {
+    if (isPlainObject(s) && Number.isInteger(s.revision)) {
+      legacyByRev.set(s.revision, s);
+    }
+  }
+
+  // 2. Check all overlapping revisions for content identity
+  for (const [rev, legacySub] of legacyByRev.entries()) {
+    if (existingByRev.has(rev)) {
+      const existingSub = existingByRev.get(rev);
+      const existingDigest = computeSubmissionContentDigest(existingSub);
+      const legacyDigest = computeSubmissionContentDigest(legacySub);
+      if (existingDigest !== legacyDigest) {
+        return {
+          decision: 'conflict',
+          reason: 'diverged_revision_history',
+          detail: `Revision ${rev} diverged (target hash=${existingDigest}, legacy hash=${legacyDigest}).`,
+        };
+      }
+    }
+  }
+
+  // 3. Determine whether legacy adds any missing revisions
+  const missingRevsInTarget = [];
+  for (const [rev, legacySub] of legacyByRev.entries()) {
+    if (!existingByRev.has(rev)) {
+      missingRevsInTarget.push(legacySub);
+    }
+  }
+
+  if (missingRevsInTarget.length === 0) {
+    // Target already contains all legacy submissions (e.g., target has rev 1 + rev 2, legacy has rev 1)
+    return {
+      decision: 'skip_already_contained',
+      reason: 'target_already_contains_legacy_history',
+    };
+  }
+
+  // 4. Verify the combined chain is consistent (all shared revisions already matched above)
+  const mergedSubsMap = new Map(existingByRev);
+  for (const sub of missingRevsInTarget) {
+    mergedSubsMap.set(sub.revision, sub);
+  }
+  const mergedSubmissions = [...mergedSubsMap.entries()]
+    .sort((a, b) => a[0] - b[0])
+    .map(([, s]) => s);
+
+  const maxRev = mergedSubmissions.reduce(
+    (acc, s) => Math.max(acc, Number.isInteger(s.revision) ? s.revision : 0),
+    Math.max(existingSession.latestRevision || 0, legacyRewritten.latestRevision || 0)
+  );
+
+  const existingUpdated = typeof existingSession.updatedAt === 'string' ? existingSession.updatedAt : '';
+  const legacyUpdated = typeof legacyRewritten.updatedAt === 'string' ? legacyRewritten.updatedAt : '';
+  const newerIsLegacy = legacyUpdated > existingUpdated;
+
+  const mergedSession = {
+    ...existingSession,
+    updatedAt: newerIsLegacy ? legacyUpdated : existingUpdated || new Date().toISOString(),
+    latestRevision: maxRev,
+    draftAnnotations:
+      Array.isArray(existingSession.draftAnnotations) && existingSession.draftAnnotations.length > 0 && !newerIsLegacy
+        ? existingSession.draftAnnotations
+        : Array.isArray(legacyRewritten.draftAnnotations) && legacyRewritten.draftAnnotations.length > 0
+          ? legacyRewritten.draftAnnotations
+          : existingSession.draftAnnotations || [],
+    submissions: mergedSubmissions,
+  };
+
+  return {
+    decision: 'merge',
+    reason: 'incremental_history_merged',
+    addedRevisions: missingRevsInTarget.map((s) => s.revision).sort((a, b) => a - b),
+    mergedSession,
+  };
 }
 
 /**
@@ -223,6 +337,7 @@ export function migrateLegacyMicData({
 
   const targetImagesDir = path.join(resolvedNew, 'images');
   const targetSessionsDir = path.join(resolvedNew, 'sessions');
+  const targetConflictsDir = path.join(resolvedNew, 'conflicts');
   tx.ensureDir(resolvedNew, { private: true });
   tx.ensureDir(targetImagesDir, { private: true });
   tx.ensureDir(targetSessionsDir, { private: true });
@@ -231,7 +346,9 @@ export function migrateLegacyMicData({
   const backups = [];
   const copiedImages = [];
   const skippedImages = [];
+  const conflicts = [];
   const copiedImageNames = new Set();
+  const remappedImageNames = new Map();
 
   // Record already-present target images so path rewrites know they exist
   if (fs.existsSync(targetImagesDir)) {
@@ -241,18 +358,41 @@ export function migrateLegacyMicData({
   }
 
   // 1. Copy controlled images & previews into `<MIC_HOME>/data/images/`
+  //    Never overwrite a same-name image with different bytes; preserve both via content-hashed suffix.
   for (const entry of imageEntries) {
     const srcImg = path.join(oldImagesDir, entry.name);
     const dstImg = path.join(targetImagesDir, entry.name);
     copiedImageNames.add(entry.name);
 
     if (fs.existsSync(dstImg)) {
-      if (sha256File(srcImg) === sha256File(dstImg)) {
+      const srcHash = sha256File(srcImg);
+      const dstHash = sha256File(dstImg);
+      if (srcHash === dstHash) {
         skippedImages.push(entry.name);
         continue;
       }
-      // Different bytes with same filename: keep existing target image untouched and note it
-      skippedImages.push(entry.name);
+      // Same filename, different bytes: preserve existing target untouched & store legacy copy with hash suffix
+      const ext = path.extname(entry.name);
+      const stem = entry.name.slice(0, entry.name.length - ext.length);
+      const dedupName = `${stem}-legacy-${srcHash.slice(0, 8)}${ext}`;
+      const dedupDst = path.join(targetImagesDir, dedupName);
+      remappedImageNames.set(entry.name, dedupName);
+      copiedImageNames.add(dedupName);
+
+      if (!fs.existsSync(dedupDst) || sha256File(dedupDst) !== srcHash) {
+        tx.copyManagedFile(srcImg, dedupDst, { mode: 0o600 });
+        copiedImages.push(dedupName);
+      } else {
+        skippedImages.push(dedupName);
+      }
+
+      conflicts.push({
+        kind: 'image_name_collision',
+        fileName: entry.name,
+        preservedTarget: dstImg,
+        preservedLegacyCopy: dedupDst,
+        reason: 'Same image filename with different bytes; both copies preserved without overwriting.',
+      });
       continue;
     }
 
@@ -260,8 +400,9 @@ export function migrateLegacyMicData({
     copiedImages.push(entry.name);
   }
 
-  // 2. Backup legacy sessions & migrate with rewritten internal paths
+  // 2. Backup legacy sessions & migrate/merge with rewritten internal paths
   const migratedSessions = [];
+  const mergedSessions = [];
   const skippedSessions = [];
   const warnings = [];
   const verificationTargets = [];
@@ -290,27 +431,83 @@ export function migrateLegacyMicData({
     });
     if (legacyBackup) backups.push(legacyBackup);
 
-    const rewritten = rewriteSessionRecordPaths(parsed, resolvedOld, resolvedNew, copiedImageNames);
-    const serialized = `${JSON.stringify(rewritten, null, 2)}\n`;
+    const rewritten = rewriteSessionRecordPaths(
+      parsed,
+      resolvedOld,
+      resolvedNew,
+      copiedImageNames,
+      remappedImageNames
+    );
     const dstSessionFile = path.join(targetSessionsDir, `${parsed.sessionId}.json`);
 
+    let finalToWrite = rewritten;
+    let isMerge = false;
+
     if (fs.existsSync(dstSessionFile)) {
-      const existingRaw = fs.readFileSync(dstSessionFile, 'utf8');
-      if (existingRaw === serialized) {
-        skippedSessions.push(parsed.sessionId);
-        continue;
+      let existingTarget;
+      try {
+        existingTarget = JSON.parse(fs.readFileSync(dstSessionFile, 'utf8'));
+      } catch {
+        existingTarget = null;
+      }
+
+      if (isPlainObject(existingTarget)) {
+        const reconciled = reconcileSessionHistories(existingTarget, rewritten);
+
+        if (reconciled.decision === 'skip_already_contained') {
+          skippedSessions.push(parsed.sessionId);
+          continue;
+        }
+
+        if (reconciled.decision === 'conflict') {
+          tx.ensureDir(targetConflictsDir, { private: true });
+          const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+          const conflictCopyPath = path.join(
+            targetConflictsDir,
+            `${parsed.sessionId}-${clientId}-legacy-${stamp}.json`
+          );
+          tx.backupAndWriteText(conflictCopyPath, `${JSON.stringify(rewritten, null, 2)}\n`, {
+            backup: false,
+            mode: 0o600,
+          });
+          conflicts.push({
+            kind: 'session_history_conflict',
+            sessionId: parsed.sessionId,
+            reason: reconciled.reason,
+            detail: reconciled.detail,
+            preservedTarget: dstSessionFile,
+            preservedLegacyCopy: conflictCopyPath,
+          });
+          warnings.push(
+            `Session ${parsed.sessionId} has conflicting history (${reconciled.reason}); target preserved intact and legacy copy saved to ${conflictCopyPath}.`
+          );
+          skippedSessions.push(parsed.sessionId);
+          continue;
+        }
+
+        if (reconciled.decision === 'merge') {
+          finalToWrite = reconciled.mergedSession;
+          isMerge = true;
+        }
       }
     }
 
+    const serialized = `${JSON.stringify(finalToWrite, null, 2)}\n`;
     tx.backupAndWriteText(dstSessionFile, serialized, {
       backup: fs.existsSync(dstSessionFile),
       mode: 0o600,
     });
-    migratedSessions.push(parsed.sessionId);
+
+    if (isMerge) {
+      mergedSessions.push(parsed.sessionId);
+    } else {
+      migratedSessions.push(parsed.sessionId);
+    }
+
     verificationTargets.push({
       sessionId: parsed.sessionId,
       dstSessionFile,
-      expectedSubmissionCount: Array.isArray(parsed.submissions) ? parsed.submissions.length : 0,
+      expectedSubmissionCount: Array.isArray(finalToWrite.submissions) ? finalToWrite.submissions.length : 0,
     });
   }
 
@@ -384,15 +581,26 @@ export function migrateLegacyMicData({
     }
   }
 
+  const didMutate =
+    copiedImages.length > 0 || migratedSessions.length > 0 || mergedSessions.length > 0;
+
   return {
-    migrated: copiedImages.length > 0 || migratedSessions.length > 0,
-    reason: copiedImages.length > 0 || migratedSessions.length > 0 ? 'migrated' : 'already_up_to_date',
+    migrated: didMutate,
+    reason: conflicts.length > 0
+      ? didMutate
+        ? 'migrated_with_conflicts'
+        : 'conflicts_preserved'
+      : didMutate
+        ? 'migrated'
+        : 'already_up_to_date',
     fromDataDir: resolvedOld,
     toDataDir: resolvedNew,
     copiedImages,
     skippedImages,
     migratedSessions,
+    mergedSessions,
     skippedSessions,
+    conflicts,
     backups,
     warnings,
     oldDataPreserved: true,

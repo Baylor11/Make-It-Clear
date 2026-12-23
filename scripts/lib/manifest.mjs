@@ -50,7 +50,7 @@ export const REQUIRED_RUNTIME_BUNDLE_FILES = Object.freeze([
 const SHA256_HEX_REGEX = /^[a-f0-9]{64}$/i;
 const IGNORED_OS_JUNK = new Set(['.DS_Store', 'Thumbs.db', 'desktop.ini']);
 
-export function createEmptyManifest(envPaths, version = '0.6.0-beta.2') {
+export function createEmptyManifest(envPaths, version = '0.6.0-beta.3') {
   const now = new Date().toISOString();
   return {
     schemaVersion: MANIFEST_SCHEMA_VERSION,
@@ -693,6 +693,9 @@ export function removeManagedFilesNonRecursive({
   const missingFiles = [];
   const backedUpModifiedFiles = [];
   const preservedModifiedFiles = [];
+  const unverifiedPreserved = Array.isArray(preservedUnverifiedFiles)
+    ? [...preservedUnverifiedFiles]
+    : [];
   const removedDirs = [];
   const preservedNonEmptyDirs = [];
 
@@ -708,10 +711,19 @@ export function removeManagedFilesNonRecursive({
       continue;
     }
 
+    // Never allow deletion based on an empty or malformed SHA-256 fingerprint
+    const expectedSha = typeof meta?.sha256 === 'string' ? meta.sha256.trim().toLowerCase() : '';
+    if (stat.isFile() && !SHA256_HEX_REGEX.test(expectedSha)) {
+      unverifiedPreserved.push({
+        file: absFile,
+        reason: 'missing_or_invalid_sha256_fingerprint',
+      });
+      continue;
+    }
+
     if (
       stat.isFile() &&
-      meta?.sha256 &&
-      sha256File(absFile) !== String(meta.sha256).toLowerCase()
+      sha256File(absFile) !== expectedSha
     ) {
       let backupPath = null;
       if (backupsDir) {
@@ -767,7 +779,7 @@ export function removeManagedFilesNonRecursive({
     missingFiles,
     backedUpModifiedFiles,
     preservedModifiedFiles,
-    preservedUnverifiedFiles: Array.isArray(preservedUnverifiedFiles) ? [...preservedUnverifiedFiles] : [],
+    preservedUnverifiedFiles: unverifiedPreserved,
     removedDirs,
     preservedNonEmptyDirs,
   };

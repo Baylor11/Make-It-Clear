@@ -933,7 +933,7 @@ export function renderCordisItemLines(entry, childIndent = 4) {
 }
 
 export function renderCordisStandaloneBlock(entry, options = {}) {
-  const versionLabel = options.versionLabel || 'v0.6.0-beta.2';
+  const versionLabel = options.versionLabel || 'v0.6.0-beta.3';
   const eol = options.eol || '\n';
   const lines = [
     `# Make It Clear (MIC) ${versionLabel} — DeepSeek Harness MCP Server`,
@@ -1011,7 +1011,7 @@ export function planCordisYamlUpsert({
   desiredEntry,
   manifestConfigRecord = null,
   allowUpgrade = false,
-  versionLabel = 'v0.6.0-beta.2',
+  versionLabel = 'v0.6.0-beta.3',
 }) {
   const targetId = desiredEntry.id || CORDIS_MIC_SERVICE_ID;
   const desiredFp = fingerprintCordisEntry(desiredEntry);

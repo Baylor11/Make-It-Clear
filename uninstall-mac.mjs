@@ -8,5 +8,5 @@ import { runUninstallCli } from './uninstall.mjs';
 export { runUninstallCli };
 
 if (isMainModule(import.meta.url)) {
-  process.exit(runUninstallCli(process.argv.slice(2)));
+  process.exitCode = runUninstallCli(process.argv.slice(2));
 }

@@ -190,6 +190,7 @@ function stageSourcePackage(stageRoot, repoRoot = REPO_ROOT) {
     'vite.config.ts',
     'index.html',
     '.gitignore',
+    '.gitattributes',
     'LICENSE',
     'THIRD-PARTY-NOTICES.txt',
     'README.md',
@@ -292,18 +293,23 @@ function stageUniversalPackage(stageRoot, platformVariant, repoRoot = REPO_ROOT)
     copyFiltered(path.join(repoRoot, file), path.join(stageRoot, file));
   }
 
-  // 5. Documentation & legal notices
+  // 5. Documentation, brand assets, & legal notices (zero broken relative links inside release archives)
   const docFiles = [
     'README.md',
     'README_EN.md',
     'INSTALL-FOR-AI.md',
     'AGENT-RULES.md',
+    'CHANGELOG.md',
+    'CONTRIBUTING.md',
+    'SECURITY.md',
     'LICENSE',
     'THIRD-PARTY-NOTICES.txt',
   ];
   for (const file of docFiles) {
     copyFiltered(path.join(repoRoot, file), path.join(stageRoot, file));
   }
+  copyFiltered(path.join(repoRoot, 'assets'), path.join(stageRoot, 'assets'));
+  copyFiltered(path.join(repoRoot, 'docs'), path.join(stageRoot, 'docs'));
 }
 
 function parseArgs(argv) {

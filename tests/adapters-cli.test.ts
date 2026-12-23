@@ -547,7 +547,47 @@ describe('Make It Clear v0.6.0-beta.1 — Extensible Client Adapters & Unified C
     expect(tierDHuman.stdout).toContain('installed=false');
     expect(tierDHuman.stdout).toContain('未安装客户端插件');
 
-    // 3. Normal install returns installed=true & installStatus='installed'
+    // 3. Dry-run on workbuddy returns installed=false, installStatus='planned', runtimeInstalled=false, clientConfigured=false
+    const wbDry = invokeInstall([
+      '--client',
+      'workbuddy',
+      '--dry-run',
+      '--home-dir',
+      docHome,
+      '--mic-home',
+      docMicHome,
+      '--json',
+    ]);
+    expect(wbDry.code).toBe(0);
+    const parsedDry = JSON.parse(wbDry.stdout);
+    expect(parsedDry.installed).toBe(false);
+    expect(parsedDry.installStatus).toBe('planned');
+    expect(parsedDry.runtimeInstalled).toBe(false);
+    expect(parsedDry.clientConfigured).toBe(false);
+    expect(parsedDry.result.installed).toBe(false);
+    expect(parsedDry.result.installStatus).toBe('planned');
+
+    // 4. Generic adapter returns installed=false, installStatus='snippet_generated', runtimeInstalled=true, clientConfigured=false, manualMergeRequired=true
+    const genericRes = invokeInstall([
+      '--client',
+      'generic',
+      '--home-dir',
+      docHome,
+      '--mic-home',
+      docMicHome,
+      '--json',
+    ]);
+    expect(genericRes.code).toBe(0);
+    const parsedGeneric = JSON.parse(genericRes.stdout);
+    expect(parsedGeneric.installed).toBe(false);
+    expect(parsedGeneric.installStatus).toBe('snippet_generated');
+    expect(parsedGeneric.runtimeInstalled).toBe(true);
+    expect(parsedGeneric.clientConfigured).toBe(false);
+    expect(parsedGeneric.manualMergeRequired).toBe(true);
+    expect(parsedGeneric.result.installed).toBe(false);
+    expect(parsedGeneric.result.installStatus).toBe('snippet_generated');
+
+    // 5. Normal install returns installed=true, installStatus='installed', runtimeInstalled=true, clientConfigured=true
     const okInstall = invokeInstall([
       '--client',
       'cursor',
@@ -561,13 +601,18 @@ describe('Make It Clear v0.6.0-beta.1 — Extensible Client Adapters & Unified C
     const parsedOk = JSON.parse(okInstall.stdout);
     expect(parsedOk.installed).toBe(true);
     expect(parsedOk.installStatus).toBe('installed');
+    expect(parsedOk.runtimeInstalled).toBe(true);
+    expect(parsedOk.clientConfigured).toBe(true);
+    expect(parsedOk.manualMergeRequired).toBe(false);
 
-    // 4. Failed install returns ok=false, installed=false, installStatus='failed'
+    // 6. Failed install returns ok=false, installed=false, installStatus='failed'
     const failedInstall = invokeInstall(['--client', 'nonexistent-client', '--json']);
     expect(failedInstall.code).toBe(1);
     const parsedFail = JSON.parse(failedInstall.stdout);
     expect(parsedFail.ok).toBe(false);
     expect(parsedFail.installed).toBe(false);
     expect(parsedFail.installStatus).toBe('failed');
+    expect(parsedFail.runtimeInstalled).toBe(false);
+    expect(parsedFail.clientConfigured).toBe(false);
   });
 });

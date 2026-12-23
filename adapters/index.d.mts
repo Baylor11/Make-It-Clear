@@ -36,7 +36,13 @@ export interface AdapterDetectResult {
   honestLimitation?: string;
 }
 
-export type InstallStatusCode = 'installed' | 'guidance_only' | 'unsupported' | 'failed';
+export type InstallStatusCode =
+  | 'planned'
+  | 'snippet_generated'
+  | 'installed'
+  | 'guidance_only'
+  | 'unsupported'
+  | 'failed';
 
 export interface AdapterInstallResult {
   clientId: string;
@@ -45,6 +51,9 @@ export interface AdapterInstallResult {
   dynamicTierUpgrade?: string;
   installed: boolean;
   installStatus?: InstallStatusCode;
+  runtimeInstalled?: boolean;
+  clientConfigured?: boolean;
+  manualMergeRequired?: boolean;
   action: 'created' | 'updated' | 'unchanged' | 'tier_d_standalone_guidance';
   configPath: string | null;
   skillPath?: string;

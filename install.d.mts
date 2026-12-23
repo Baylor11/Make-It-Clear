@@ -38,7 +38,16 @@ export type ExecuteInstallResult =
       mode: 'install';
       ok: true;
       installed: boolean;
-      installStatus: 'installed' | 'guidance_only' | 'unsupported' | 'failed';
+      installStatus:
+        | 'planned'
+        | 'snippet_generated'
+        | 'installed'
+        | 'guidance_only'
+        | 'unsupported'
+        | 'failed';
+      runtimeInstalled: boolean;
+      clientConfigured: boolean;
+      manualMergeRequired: boolean;
       dryRun: boolean;
       simulatedPlatform: boolean;
       version?: string;

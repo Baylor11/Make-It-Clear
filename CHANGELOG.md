@@ -2,6 +2,17 @@
 
 All notable changes to **Make It Clear (MIC)** are documented in this file.
 
+## [0.6.0-beta.3] — Data Protection, Cross-Platform CI & Status Semantics Hardening
+
+### Fixed
+- **Multi-Client Shared Legacy Data Migration (`scripts/lib/dataMigration.mjs`)**: Reconciles sessions by `sessionId`, image identity, and per-revision content digest instead of overwriting differing target files. Preserves newer revisions when upgrading a second client from the same legacy `mic-data`, merges strictly consistent incremental chains, saves diverged histories into `<MIC_HOME>/data/conflicts/`, and deduplicates same-name different-bytes images with content-hash suffixes.
+- **No-Manifest Legacy Antigravity Protection (`scripts/lib/legacyOwnership.mjs`)**: Removed default blind trust of the 4 core files (`plugin.json`, `mcp_config.json`, `dist/server.mjs`, `dist/app.html`) when `install-manifest.json` is absent. Every file now requires independent SHA-256 verification; user-customized legacy files are refused on overwrite and preserved on uninstall.
+- **Generic `--snippet-out` Safety (`adapters/generic.mjs`, `scripts/lib/manifest.mjs`)**: Refuses to overwrite or delete existing non-MIC JSON files at `--snippet-out`, removed empty-fingerprint deletion, and preserves user-modified snippets on uninstall.
+- **Windows CRLF Shebang Compatibility (`.gitattributes`)**: Enforced `*.mjs text eol=lf` to prevent Windows Git CRLF checkout from triggering Node/Vitest ESM shebang `SyntaxError`.
+- **macOS Node 20 Pipe Flush Safety (`install*.mjs`, `uninstall*.mjs`, `doctor.mjs`, `smoke.mjs`)**: Replaced forced `process.exit(...)` with `process.exitCode = ...` across all 8 CLI entrypoints so `> 8 KiB` JSON output flushes completely under slow pipe consumers.
+- **Honest Install Status Semantics (`install.mjs`, `adapters/generic.mjs`, `INSTALL-FOR-AI.md`)**: Explicitly distinguishes `planned`, `snippet_generated`, `installed`, `guidance_only`, and `failed` alongside `runtimeInstalled`, `clientConfigured`, and `manualMergeRequired`.
+- **Pre-Release Download Guidance & Release Archive Links (`README.md`, `README_EN.md`, `INSTALL-FOR-AI.md`, `scripts/pack-releases.mjs`)**: Updated README version badges to `v0.6.0-beta.3`, added explicit pre-release tag download guidance (noting `/releases/latest` returns 404 for pre-releases), and included `assets/`, `docs/`, `SECURITY.md`, `CHANGELOG.md`, and `CONTRIBUTING.md` in universal release archives so zero relative links break after extraction.
+
 ## [0.6.0-beta.2] — Pre-Release Hardening & Audit Fixes
 
 ### Fixed

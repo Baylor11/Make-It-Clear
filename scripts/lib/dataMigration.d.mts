@@ -1,6 +1,16 @@
 import type { MicEnvPaths } from './paths.mjs';
 import type { InstallTransaction } from './transaction.mjs';
 
+export interface LegacyDataMigrationConflict {
+  kind: 'image_name_collision' | 'session_history_conflict';
+  fileName?: string;
+  sessionId?: string;
+  reason: string;
+  detail?: string;
+  preservedTarget: string;
+  preservedLegacyCopy: string;
+}
+
 export interface LegacyDataMigrationResult {
   migrated: boolean;
   reason: string;
@@ -9,7 +19,9 @@ export interface LegacyDataMigrationResult {
   copiedImages?: string[];
   skippedImages?: string[];
   migratedSessions?: string[];
+  mergedSessions?: string[];
   skippedSessions?: string[];
+  conflicts?: LegacyDataMigrationConflict[];
   backups?: string[];
   warnings?: string[];
   oldDataPreserved?: boolean;

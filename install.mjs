@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Make It Clear (MIC) v0.6.0-beta.2 — Unified Cross-Platform Safe Installer
+ * Make It Clear (MIC) v0.6.0-beta.3 — Unified Cross-Platform Safe Installer
  *
  * Usage:
  *   node ./install.mjs --detect [--json]
@@ -187,7 +187,7 @@ export function formatInstallHelp() {
     .map((a) => `  ${a.id.padEnd(16)} [${a.baselineTier}级] ${a.displayName}`)
     .join('\n');
 
-  return `Make It Clear (MIC) v0.6.0-beta.2 — Unified Safe Installer
+  return `Make It Clear (MIC) v0.6.0-beta.3 — Unified Safe Installer
 
 Usage:
   node ./install.mjs --detect [--json]
@@ -317,14 +317,24 @@ export function executeInstall(rawOptions = {}) {
       mode: 'install',
       ok: true,
       installed: false,
-      installStatus: tierDResult.installStatus || 'guidance_only',
+      installStatus: dryRun ? 'planned' : tierDResult.installStatus || 'guidance_only',
+      runtimeInstalled: false,
+      clientConfigured: false,
+      manualMergeRequired: false,
       dryRun,
       simulatedPlatform: envPaths.platform !== process.platform,
       micHome: envPaths.micHome,
       runtimeServerPath: null,
       dataDir: envPaths.dataDir,
       actionsPlanned: [],
-      result: tierDResult,
+      result: {
+        ...tierDResult,
+        installed: false,
+        installStatus: dryRun ? 'planned' : tierDResult.installStatus || 'guidance_only',
+        runtimeInstalled: false,
+        clientConfigured: false,
+        manualMergeRequired: false,
+      },
     };
   }
 
@@ -385,15 +395,31 @@ export function executeInstall(rawOptions = {}) {
       { dryRun, platform: envPaths.platform }
     );
 
-    const normalizedInstallStatus =
+    const rawStatus =
       adapterResult.installStatus ||
       (adapterResult.installed ? 'installed' : 'guidance_only');
+    const normalizedInstallStatus = dryRun ? 'planned' : rawStatus;
+    const finalInstalled = dryRun ? false : Boolean(adapterResult.installed);
+    const runtimeInstalled = dryRun
+      ? false
+      : adapterResult.runtimeInstalled !== undefined
+        ? Boolean(adapterResult.runtimeInstalled)
+        : true;
+    const clientConfigured = dryRun
+      ? false
+      : adapterResult.clientConfigured !== undefined
+        ? Boolean(adapterResult.clientConfigured)
+        : finalInstalled;
+    const manualMergeRequired = Boolean(adapterResult.manualMergeRequired);
 
     return {
       mode: 'install',
       ok: true,
-      installed: Boolean(adapterResult.installed),
+      installed: finalInstalled,
       installStatus: normalizedInstallStatus,
+      runtimeInstalled,
+      clientConfigured,
+      manualMergeRequired,
       dryRun,
       simulatedPlatform: envPaths.platform !== process.platform,
       version: runtimeSync.version,
@@ -406,7 +432,11 @@ export function executeInstall(rawOptions = {}) {
       backupsCreated: tx.backupsCreated,
       result: {
         ...adapterResult,
+        installed: finalInstalled,
         installStatus: normalizedInstallStatus,
+        runtimeInstalled,
+        clientConfigured,
+        manualMergeRequired,
       },
     };
   } catch (err) {
@@ -466,14 +496,16 @@ function formatInstallHuman(outcome) {
   const res = outcome.result;
   const prefix = outcome.dryRun ? '[DRY RUN 预演 · 未写入磁盘] ' : '';
 
-  if (!res.installed) {
+  if (res.tier === 'D' && !res.installed) {
     const statusLabel =
-      outcome.installStatus === 'unsupported'
-        ? '暂不支持自动安装'
-        : '仅提供使用引导（未安装客户端插件）';
+      outcome.installStatus === 'planned'
+        ? '演练预演（仅提供使用引导，未写入磁盘）'
+        : outcome.installStatus === 'unsupported'
+          ? '暂不支持自动安装'
+          : '仅提供使用引导（未安装客户端插件）';
     const lines = [
       `${prefix}Make It Clear — ${res.displayName} [${res.tier}级 · ${statusLabel}]`,
-      `  安装状态: ${outcome.installStatus || 'guidance_only'} (installed=false，未写入任何本地 MCP 配置文件)`,
+      `  安装状态: ${outcome.installStatus || 'guidance_only'} (installed=false, runtimeInstalled=false, clientConfigured=false)`,
       `  说明: ${res.reason || '当前客户端未自动安装本地插件。'}`,
       '',
       '推荐可用方案：',
@@ -482,8 +514,16 @@ function formatInstallHuman(outcome) {
     return lines.join('\n');
   }
 
+  const statusHeadline =
+    outcome.installStatus === 'planned'
+      ? `演练计划 (${res.action}，尚未写入磁盘)`
+      : outcome.installStatus === 'snippet_generated'
+        ? `已复制运行时并导出配置片段 (${res.action}，目标客户端仍待人工合并)`
+        : `安装完成 (${res.action})`;
+
   const lines = [
-    `${prefix}Make It Clear v${outcome.version} — ${res.displayName} (${res.action})`,
+    `${prefix}Make It Clear v${outcome.version} — ${res.displayName} · ${statusHeadline}`,
+    `  安装状态:     ${outcome.installStatus} (installed=${outcome.installed}, runtimeInstalled=${outcome.runtimeInstalled}, clientConfigured=${outcome.clientConfigured}${outcome.manualMergeRequired ? ', manualMergeRequired=true' : ''})`,
     `  能力分级:     ${res.tier}级${res.dynamicTierUpgrade ? `（握手声明 MCP Apps UI 时自动升级为 ${res.dynamicTierUpgrade}级）` : ''}`,
     `  稳定服务端:   ${outcome.runtimeServerPath}`,
     `  用户数据目录: ${outcome.dataDir}`,
@@ -530,7 +570,16 @@ export function runInstallCli(argv = process.argv.slice(2), io = {}) {
     if (argv.includes('--json')) {
       writeOut(
         JSON.stringify(
-          { ok: false, installed: false, installStatus: 'failed', code, error: message },
+          {
+            ok: false,
+            installed: false,
+            installStatus: 'failed',
+            runtimeInstalled: false,
+            clientConfigured: false,
+            manualMergeRequired: false,
+            code,
+            error: message,
+          },
           null,
           2
         )
@@ -574,7 +623,16 @@ export function runInstallCli(argv = process.argv.slice(2), io = {}) {
     if (args.json) {
       writeOut(
         JSON.stringify(
-          { ok: false, installed: false, installStatus: 'failed', code, error: message },
+          {
+            ok: false,
+            installed: false,
+            installStatus: 'failed',
+            runtimeInstalled: false,
+            clientConfigured: false,
+            manualMergeRequired: false,
+            code,
+            error: message,
+          },
           null,
           2
         )
@@ -587,6 +645,5 @@ export function runInstallCli(argv = process.argv.slice(2), io = {}) {
 }
 
 if (isMainModule(import.meta.url)) {
-  const exitCode = runInstallCli(process.argv.slice(2));
-  process.exit(exitCode);
+  process.exitCode = runInstallCli(process.argv.slice(2));
 }
