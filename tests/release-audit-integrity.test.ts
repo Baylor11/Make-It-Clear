@@ -241,7 +241,15 @@ describe('Make It Clear v0.6.0-beta.2 — Bundle Integrity & Release Audit', () 
     const { execFileSync } = await import('node:child_process');
     const unpackDir = path.join(sandboxRoot, 'unpacked-all-links');
     fs.mkdirSync(unpackDir, { recursive: true });
-    execFileSync('unzip', ['-q', allZip, '-d', unpackDir]);
+    if (process.platform === 'win32') {
+      execFileSync('powershell', [
+        '-NoProfile',
+        '-Command',
+        `Expand-Archive -Path '${allZip.replace(/'/g, "''")}' -DestinationPath '${unpackDir.replace(/'/g, "''")}' -Force`,
+      ]);
+    } else {
+      execFileSync('unzip', ['-q', allZip, '-d', unpackDir]);
+    }
     const pkgRoot = path.join(unpackDir, 'MIC-Universal-All-v0.6.0-beta.3');
     const brokenLinks: string[] = [];
     const relLinkRegex = /(?:href|src)="(\.\/[^"#?]+)"|\]\((\.\/[^)#?]+)\)/g;

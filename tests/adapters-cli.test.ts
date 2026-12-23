@@ -255,7 +255,7 @@ describe('Make It Clear v0.6.0-beta.1 — Extensible Client Adapters & Unified C
     ]);
     expect(detectWin.code).toBe(0);
     const reportWin = JSON.parse(detectWin.stdout);
-    expect(reportWin.simulatedPlatform).toBe(true);
+    expect(reportWin.simulatedPlatform).toBe(process.platform !== 'win32');
     expect(reportWin.clients['claude-desktop'].detected).toBe(true);
     expect(reportWin.clients['claude-desktop'].variant).toBe('msix');
     expect(reportWin.clients['claude-desktop'].configPath).toBe(
