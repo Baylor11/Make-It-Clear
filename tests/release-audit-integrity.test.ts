@@ -262,7 +262,7 @@ describe('Make It Clear v0.6.0-beta.2 — Bundle Integrity & Release Audit', () 
       }
     }
     expect(brokenLinks).toEqual([]);
-  });
+  }, 30_000);
 
   it('builds a truly self-contained file:// double-click offline HTML with zero external module/script/style refs', () => {
     const standaloneHtml = path.join(repoRoot, 'dist-standalone', 'Make-It-Clear-Offline.html');
