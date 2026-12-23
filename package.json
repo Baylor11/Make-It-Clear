@@ -1,0 +1,53 @@
+{
+  "name": "make-it-clear",
+  "version": "0.6.0-beta.2",
+  "private": false,
+  "description": "Make It Clear (MIC) — Privacy-first local visual image annotation editor & universal MCP App for AI agents.",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Baylor11/Make-It-Clear.git"
+  },
+  "homepage": "https://github.com/Baylor11/Make-It-Clear#readme",
+  "bugs": {
+    "url": "https://github.com/Baylor11/Make-It-Clear/issues"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build:web": "tsc -b && vite build",
+    "build:web:standalone": "node scripts/build-standalone-web.mjs",
+    "build:mcp": "node scripts/build-mcp.mjs",
+    "build": "npm run build:mcp && npm run build:web && npm run build:web:standalone",
+    "preview": "vite preview",
+    "typecheck": "tsc -b && tsc -p tsconfig.mcp.json --noEmit",
+    "pretest": "node scripts/build-mcp.mjs",
+    "test": "vitest run",
+    "smoke": "node smoke.mjs",
+    "doctor": "node doctor.mjs",
+    "pack:release": "node scripts/pack-releases.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/ext-apps": "^1.0.1",
+    "@modelcontextprotocol/sdk": "^1.12.0",
+    "lucide-react": "^0.511.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "zod": "^3.25.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.1.7",
+    "@types/node": "^22.15.0",
+    "@types/react": "^19.1.2",
+    "@types/react-dom": "^19.1.2",
+    "@vitejs/plugin-react": "^4.4.1",
+    "esbuild": "^0.25.4",
+    "tailwindcss": "^4.1.7",
+    "typescript": "~5.8.3",
+    "vite": "^6.3.5",
+    "vitest": "^3.1.4"
+  }
+}

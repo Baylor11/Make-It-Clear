@@ -1,0 +1,29 @@
+# Dependencies & build outputs
+node_modules/
+dist/
+dist-standalone/
+release/
+*.tsbuildinfo
+
+# Local runtime, user data, sensitive backups & logs (NEVER commit)
+mic-data/
+data/
+backups/
+logs/
+manifest/
+*.bak
+*.bak.*
+*.log
+handshake.json
+cordis.patch.snippet.yml
+generic-mcp-snippet.json
+workbuddy-mcp-snippet.json
+
+# Secrets & OS metadata
+.env
+.env.*
+.DS_Store
+Thumbs.db
+
+# Local private test samples
+测试用/
