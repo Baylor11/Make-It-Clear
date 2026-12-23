@@ -167,7 +167,7 @@ function createZipFromStage(stageParentDir, topFolderName, outputZipPath) {
       [
         '-NoProfile',
         '-Command',
-        `Compress-Archive -Path '${srcFolder.replace(/'/g, "''")}' -DestinationPath '${outputZipPath.replace(/'/g, "''")}' -Force`,
+        `Compress-Archive -LiteralPath '${srcFolder.replace(/'/g, "''")}' -DestinationPath '${outputZipPath.replace(/'/g, "''")}' -Force`,
       ],
       { stdio: 'inherit' }
     );
