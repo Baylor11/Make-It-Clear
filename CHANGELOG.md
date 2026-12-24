@@ -2,6 +2,15 @@
 
 All notable changes to **Make It Clear (MIC)** are documented in this file.
 
+## [0.6.0-beta.4] — Generic Protection, Real Legacy macOS Upgrade, Draft Migration & Honest Verification Alignment
+
+### Fixed
+- **Strict Protection for Hand-Written Generic MCP Configs (`adapters/generic.mjs`)**: Without an `install-manifest.json` SHA-256 record, existing files at `--snippet-out` are never treated as MIC-owned even if their JSON matches a MIC entry structure. Non-matching files are rejected on install and preserved byte-for-byte on uninstall; byte-identical existing unowned files may be reused without claiming deletion rights.
+- **Accurate `generic` Detection State (`adapters/generic.mjs`, `install.mjs`)**: `detect()` now checks actual file existence rather than relying solely on manifest presence, prefers the manifest-recorded custom `--snippet-out` path while allowing explicit CLI override, clears `snippetExists` / `snippetGenerated` / `micOwned` when a snippet is deleted, and reports `micConfigured: false` with `[已生成片段，待合并]` instead of claiming host configuration.
+- **Authentic Legacy `v0.5.0-alpha.2` macOS Antigravity Upgrade (`scripts/lib/legacyOwnership.mjs`, `scripts/lib/manifest.mjs`)**: Verified and registered the official `dist/server.mjs` SHA-256 from `MAC-Universal-Make-It-Clear-v0.5.0-alpha.2.zip` alongside `v0.6.0-beta.3` official hashes while maintaining strict per-file SHA-256 checks and adding manual migration guidance when unknown/modified files are encountered.
+- **Uncommitted Draft Reconciliation & Visible Conflict Reporting (`scripts/lib/dataMigration.mjs`, `install.mjs`, `INSTALL-FOR-AI.md`, `AGENT-RULES.md`)**: Reconciles uncommitted `draftAnnotations` independently against each side's latest committed baseline without timestamp heuristics—safely migrating single-sided new drafts and preserving both sides in `<MIC_HOME>/data/conflicts/` on diverged drafts or revisions, with explicit conflict count, paths, recovery hints, and warnings in both human CLI and JSON output.
+- **Honest Verification Status & Error Code Alignment (`adapters/shared.mjs`, `adapters/{antigravity,workbuddy,deepseek}.mjs`, `INSTALL-FOR-AI.md`, `AGENT-RULES.md`)**: Marked Antigravity, WorkBuddy, and DeepSeek historical real-device tests explicitly as `legacy_baseline_verified` (`v0.5.0-alpha.2` baseline only; current Beta pending real-device regression) and synchronized AI guide error codes (`FOREIGN_SAME_NAME_SERVICE`, `UNSUPPORTED_YAML`).
+
 ## [0.6.0-beta.3] — Data Protection, Cross-Platform CI & Status Semantics Hardening
 
 ### Fixed

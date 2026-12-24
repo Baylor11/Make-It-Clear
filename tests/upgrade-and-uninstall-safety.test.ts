@@ -172,7 +172,7 @@ describe('Make It Clear v0.6.0-beta.2 — Legacy Upgrade Migration & Safe Uninst
     if (upgraded.mode !== 'install') throw new Error('expected install mode');
     expect(upgraded.result.action).toBe('updated');
     const newPluginJson = JSON.parse(fs.readFileSync(path.join(pluginDir, 'plugin.json'), 'utf8'));
-    expect(newPluginJson.version).toBe('0.6.0-beta.3');
+    expect(newPluginJson.version).toBe('0.6.0-beta.4');
     expect(fs.readFileSync(userNote, 'utf8')).toContain('Keep me!');
 
     // Foreign same-name plugin directory must still be rejected even with --upgrade

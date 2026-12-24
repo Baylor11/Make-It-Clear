@@ -128,9 +128,27 @@ export function buildStandardStdioEntry(envPaths, options = {}) {
 
 export function resolveVerificationStatus(verificationMap, platform) {
   const status = verificationMap?.[platform] || 'pending_real_device';
+  if (status === 'verified') {
+    return {
+      status: 'verified',
+      label: '当前版本已真机验证',
+      currentVersionVerified: true,
+      baselineVerifiedVersion: null,
+    };
+  }
+  if (status === 'legacy_baseline_verified') {
+    return {
+      status: 'legacy_baseline_verified',
+      label: 'v0.5.0-alpha.2 基线验证通过（当前 Beta 待真机回归）',
+      currentVersionVerified: false,
+      baselineVerifiedVersion: '0.5.0-alpha.2',
+    };
+  }
   return {
-    status,
-    label: status === 'verified' ? '已真机验证' : '待真机验证',
+    status: 'pending_real_device',
+    label: '待真机验证',
+    currentVersionVerified: false,
+    baselineVerifiedVersion: null,
   };
 }
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Make It Clear (MIC) v0.6.0-beta.3 — Unified Cross-Platform Non-Recursive Safe Uninstaller
+ * Make It Clear (MIC) v0.6.0-beta.4 — Unified Cross-Platform Non-Recursive Safe Uninstaller
  *
  * Usage:
  *   node ./uninstall.mjs --client <antigravity|workbuddy|deepseek|claude-desktop|cursor|claude-code|gemini-cli|generic|all> [--dry-run] [--json]
@@ -152,7 +152,7 @@ export function parseUninstallArgs(argv = []) {
 }
 
 export function formatUninstallHelp() {
-  return `Make It Clear (MIC) v0.6.0-beta.3 — Non-Recursive Safe Uninstaller
+  return `Make It Clear (MIC) v0.6.0-beta.4 — Non-Recursive Safe Uninstaller
 
 Usage:
   node ./uninstall.mjs --client <${listAdapterIds().join('|')}|all> [--dry-run] [--json]

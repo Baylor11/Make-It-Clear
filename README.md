@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <img alt="Version" src="https://img.shields.io/badge/version-v0.6.0--beta.3-blue" />
+  <img alt="Version" src="https://img.shields.io/badge/version-v0.6.0--beta.4-blue" />
   <img alt="License" src="https://img.shields.io/badge/license-MIT-green" />
   <img alt="Privacy" src="https://img.shields.io/badge/privacy-100%25%20Local%20%7C%20Zero%20Cloud%20Upload-brightgreen" />
   <img alt="Node" src="https://img.shields.io/badge/node-%3E%3D20.0.0-brightgreen" />
@@ -68,22 +68,22 @@ flowchart LR
 如需指定更严格的执行清单，也可复制下方完整提示词：
 
 ```text
-请帮我安装 Make It Clear (MIC) v0.6.0-beta.3，仓库地址：https://github.com/Baylor11/Make-It-Clear
+请帮我安装 Make It Clear (MIC) v0.6.0-beta.4，仓库地址：https://github.com/Baylor11/Make-It-Clear
 请严格读取并执行仓库内的 INSTALL-FOR-AI.md 与 AGENT-RULES.md：
 1. 先检测我的操作系统、架构和 Node.js 20+ 环境；
-2. 注意 v0.6.0-beta.3 为预发行版（不要只查 /releases/latest，可能返回 404），请从标签页 https://github.com/Baylor11/Make-It-Clear/releases/tag/v0.6.0-beta.3 下载对应平台的预编译发布包与同版本 SHA256SUMS.txt 并完成 SHA-256 校验（如无发布包再从源码构建）；
+2. 注意 v0.6.0-beta.4 为预发行版（不要只查 /releases/latest，可能返回 404），请从标签页 https://github.com/Baylor11/Make-It-Clear/releases/tag/v0.6.0-beta.4 下载对应平台的预编译发布包与同版本 SHA256SUMS.txt 并完成 SHA-256 校验（如无发布包再从源码构建）；
 3. 先执行 `node ./install.mjs --detect --json` 只读探测；
 4. 只安装到我当前使用的这一个客户端（禁止批量安装到全部客户端），先 `--dry-run` 再正式安装；
 5. 安装完成后依次运行 `node ./doctor.mjs --json` 和 `node ./smoke.mjs --json` 做 15 项诊断与离线自检；
 6. 如实向我汇报安装状态（区分 planned / snippet_generated / installed / guidance_only / failed）、备份路径、自检结果（明确区分旧版真机验证、当前版自动化测试与尚待真机验证项），以及是否需要重启客户端。
 ```
 
-> **预发行版下载提示（重要）**：`v0.6.0-beta.3` 为 GitHub Pre-Release，GitHub API 的 `/releases/latest` 不会返回预发行版（可能返回 `404`）。请直接从指定标签页下载并核对同版本 `SHA256SUMS.txt`：
-> - **标签页**：`https://github.com/Baylor11/Make-It-Clear/releases/tag/v0.6.0-beta.3`
-> - **macOS 通用包**：`MIC-Universal-macOS-v0.6.0-beta.3.zip`
-> - **Windows 通用包**：`MIC-Universal-Windows-v0.6.0-beta.3.zip`
-> - **跨平台通用包**：`MIC-Universal-All-v0.6.0-beta.3.zip`
-> - **源码包**：`Make-It-Clear-v0.6.0-beta.3-source.zip`
+> **预发行版下载提示（重要）**：`v0.6.0-beta.4` 为 GitHub Pre-Release，GitHub API 的 `/releases/latest` 不会返回预发行版（可能返回 `404`）。请直接从指定标签页下载并核对同版本 `SHA256SUMS.txt`：
+> - **标签页**：`https://github.com/Baylor11/Make-It-Clear/releases/tag/v0.6.0-beta.4`
+> - **macOS 通用包**：`MIC-Universal-macOS-v0.6.0-beta.4.zip`
+> - **Windows 通用包**：`MIC-Universal-Windows-v0.6.0-beta.4.zip`
+> - **跨平台通用包**：`MIC-Universal-All-v0.6.0-beta.4.zip`
+> - **源码包**：`Make-It-Clear-v0.6.0-beta.4-source.zip`
 > - **校验清单**：`SHA256SUMS.txt`
 
 ### 方式 2：把下载好的本地 ZIP 发布包发给 AI 自动安装
@@ -131,16 +131,16 @@ Make It Clear 在运行时通过 **真实 MCP `initialize` 协议握手能力**�
 
 **五级状态定义（绝不将模拟测试冒充为真机实测）**：
 - `旧版本真机验证通过`：已在 `v0.5.0-alpha.2` 真机 GUI 完成连续两轮批注与改图实测
-- `当前版本自动化测试通过`：`v0.6.0-beta.3` 全量自动化单测、沙盒跨平台模拟与离线 MCP 烟雾测试通过
-- `当前版本真机验证通过`：已在目标平台真机客户端 GUI 完成 `v0.6.0-beta.3` 端到端实测（发布后逐项实测更新，不提前虚标）
+- `当前版本自动化测试通过`：`v0.6.0-beta.4` 全量自动化单测、沙盒跨平台模拟与离线 MCP 烟雾测试通过
+- `当前版本真机验证通过`：已在目标平台真机客户端 GUI 完成 `v0.6.0-beta.4` 端到端实测（发布后逐项实测更新，不提前虚标）
 - `尚待验证`：尚未在该平台或客户端真实 GUI 环境中实测
 - `仅支持独立网页版`：客户端暂未开放本地 `stdio` MCP 配置，使用零依赖单文件离线网页版
 
 | 客户端 | 适配器 ID | 能力分级 | macOS 状态 | Windows 状态 | Linux 状态 |
 | --- | --- | --- | --- | --- | --- |
-| **Antigravity** | `antigravity` | **A 级**（原生 MCP Apps + 右侧栏） | 旧版本真机验证通过 · 当前版本自动化测试通过（v0.6.0-beta.3 真机回归待确认） | 旧版本真机验证通过 · 当前版本自动化测试通过 | 尚待验证 |
-| **DeepSeek Harness** | `deepseek` | **B 级**（结构化 YAML + 浏览器自动回传） | 旧版本真机验证通过 · 当前版本自动化测试通过（v0.6.0-beta.3 真机回归待确认） | 旧版本真机验证通过 · 当前版本自动化测试通过 | 尚待验证 |
-| **WorkBuddy** | `workbuddy` | **B 级**（`mcp.json` + Skill + 浏览器自动回传） | 旧版本真机验证通过 · 当前版本自动化测试通过（v0.6.0-beta.3 真机回归待确认） | 旧版本真机验证通过 · 当前版本自动化测试通过 | 尚待验证 |
+| **Antigravity** | `antigravity` | **A 级**（原生 MCP Apps + 右侧栏） | v0.5.0-alpha.2 基线验证通过 · 当前版本自动化测试通过（v0.6.0-beta.4 真机回归待确认） | v0.5.0-alpha.2 基线验证通过 · 当前版本自动化测试通过（v0.6.0-beta.4 真机回归待确认） | 尚待验证 |
+| **DeepSeek Harness** | `deepseek` | **B 级**（结构化 YAML + 浏览器自动回传） | v0.5.0-alpha.2 基线验证通过 · 当前版本自动化测试通过（v0.6.0-beta.4 真机回归待确认） | v0.5.0-alpha.2 基线验证通过 · 当前版本自动化测试通过（v0.6.0-beta.4 真机回归待确认） | 尚待验证 |
+| **WorkBuddy** | `workbuddy` | **B 级**（`mcp.json` + Skill + 浏览器自动回传） | v0.5.0-alpha.2 基线验证通过 · 当前版本自动化测试通过（v0.6.0-beta.4 真机回归待确认） | v0.5.0-alpha.2 基线验证通过 · 当前版本自动化测试通过（v0.6.0-beta.4 真机回归待确认） | 尚待验证 |
 | **Claude Desktop** | `claude-desktop` | **B 级**（支持 MCP Apps 时自动升 A 级） | 当前版本自动化测试通过 · 尚待验证（实机 GUI） | 当前版本自动化测试通过（含 MSIX 路径模拟）· 尚待验证（实机 GUI） | 尚待验证 |
 | **Cursor** | `cursor` | **B 级**（支持 MCP Apps 时自动升 A 级） | 当前版本自动化测试通过 · 尚待验证（实机 GUI） | 尚待验证 | 尚待验证 |
 | **Claude Code** | `claude-code` | **B 级**（`~/.claude.json` + 浏览器自动回传） | 当前版本自动化测试通过 · 尚待验证（实机 GUI） | 尚待验证 | 尚待验证 |
@@ -149,7 +149,7 @@ Make It Clear 在运行时通过 **真实 MCP `initialize` 协议握手能力**�
 | **ChatGPT Desktop / 纯网页 AI** | `chatgpt-desktop` | **D 级**（不修改客户端配置，返回 `installed: false`） | 仅支持独立网页版 | 仅支持独立网页版 | 仅支持独立网页版 |
 
 ### 独立离线网页版（无需 Node.js · 无需联网 · 双击即可使用）
-- **发行包用户（推荐）**：解压任意 `MIC-Universal-*-v0.6.0-beta.3.zip` 后，直接双击打开 `web/Make-It-Clear-Offline.html`（或 `web/index.html`），所有 JS/CSS/图标/示例图均已内联，在 macOS / Windows 浏览器中通过 `file://` 直接可用，无模块白屏。
+- **发行包用户（推荐）**：解压任意 `MIC-Universal-*-v0.6.0-beta.4.zip` 后，直接双击打开 `web/Make-It-Clear-Offline.html`（或 `web/index.html`），所有 JS/CSS/图标/示例图均已内联，在 macOS / Windows 浏览器中通过 `file://` 直接可用，无模块白屏。
 - **源码包用户**：在仓库目录执行 `npm ci && npm run build:web:standalone`，然后双击打开生成的 `dist-standalone/Make-It-Clear-Offline.html`（或执行 `npm run preview`）。
 
 ---

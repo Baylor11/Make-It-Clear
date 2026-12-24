@@ -17,6 +17,18 @@ export interface CapabilityTierInfo {
 export const CAPABILITY_TIERS: Readonly<Record<CapabilityTierCode, CapabilityTierInfo>>;
 export const MIC_SERVER_KEY: string;
 
+export type VerificationStatusCode =
+  | 'verified'
+  | 'legacy_baseline_verified'
+  | 'pending_real_device';
+
+export interface VerificationStatusInfo {
+  status: VerificationStatusCode;
+  label: string;
+  currentVersionVerified?: boolean;
+  baselineVerifiedVersion?: string | null;
+}
+
 export interface AdapterDetectResult {
   clientId: string;
   displayName: string;
@@ -27,7 +39,7 @@ export interface AdapterDetectResult {
   tier: CapabilityTierCode;
   dynamicTierUpgrade?: string;
   tierLabel: string;
-  verification: { status: 'verified' | 'pending_real_device'; label: string };
+  verification: VerificationStatusInfo;
   configPath: string | null;
   skillPath?: string;
   micConfigured: boolean;
@@ -138,7 +150,7 @@ export function buildStandardStdioEntry(
 export function resolveVerificationStatus(
   verificationMap: Record<string, string> | undefined,
   platform: string
-): { status: 'verified' | 'pending_real_device'; label: string };
+): VerificationStatusInfo;
 
 export function registerAdapter(adapter: ClientAdapter): ClientAdapter;
 export function listAdapters(): ClientAdapter[];

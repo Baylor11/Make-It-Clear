@@ -91,18 +91,33 @@ describe('Make It Clear v0.6.0-beta.1 — Extensible Client Adapters & Unified C
     expect(unknownWithMcpApps.negotiated).toBe(true);
     expect(unknownWithMcpApps.tier).toBe('A');
 
-    // Honest verification status: unverified clients on current hardware report pending_real_device
+    // Honest verification status:
+    // - Unverified clients report pending_real_device
+    // - Antigravity, WorkBuddy, DeepSeek report legacy_baseline_verified (v0.5.0-alpha.2 baseline only; current Beta NOT marked verified)
     expect(getAdapter('cursor')?.detect(resolveEnvPaths({ homeDir: tmpRoot })).verification.status).toBe(
       'pending_real_device'
     );
-    expect(
-      getAdapter('antigravity')?.detect(resolveEnvPaths({ platform: 'darwin', homeDir: tmpRoot }))
-        .verification.status
-    ).toBe('verified');
-    expect(
-      getAdapter('antigravity')?.detect(resolveEnvPaths({ platform: 'linux', homeDir: tmpRoot }))
-        .verification.status
-    ).toBe('pending_real_device');
+    for (const clientId of ['antigravity', 'workbuddy', 'deepseek']) {
+      for (const plat of ['darwin', 'win32'] as const) {
+        const v = getAdapter(clientId)?.detect(resolveEnvPaths({ platform: plat, homeDir: tmpRoot })).verification;
+        expect(v?.status).toBe('legacy_baseline_verified');
+        expect(v?.currentVersionVerified).toBe(false);
+        expect(v?.baselineVerifiedVersion).toBe('0.5.0-alpha.2');
+        expect(v?.label).toContain('v0.5.0-alpha.2');
+        expect(v?.label).not.toBe('已真机验证');
+      }
+      expect(
+        getAdapter(clientId)?.detect(resolveEnvPaths({ platform: 'linux', homeDir: tmpRoot })).verification.status
+      ).toBe('pending_real_device');
+    }
+    // No built-in adapter may claim current Beta real-device verification until actually tested
+    for (const id of ['antigravity', 'workbuddy', 'deepseek', 'claude-desktop', 'cursor', 'claude-code', 'gemini-cli', 'generic', 'chatgpt-desktop']) {
+      for (const plat of ['darwin', 'win32', 'linux'] as const) {
+        const v = getAdapter(id)?.detect(resolveEnvPaths({ platform: plat, homeDir: tmpRoot })).verification;
+        expect(v?.status).not.toBe('verified');
+        expect(v?.currentVersionVerified).toBe(false);
+      }
+    }
   });
 
   it('strictly forbids default auto-install and multi-client batch install even when multiple clients are detected', () => {
@@ -621,6 +636,97 @@ describe('Make It Clear v0.6.0-beta.1 — Extensible Client Adapters & Unified C
     expect(genericLine).toContain('[已生成片段，待合并]');
     expect(genericLine).not.toContain('[已配置 MIC]');
     expect(genericLine).not.toContain('已真机验证');
+
+    // 4b-2. Deleting the generated snippet MUST update detect() to reflect current file absence
+    //       (must NOT report snippetExists/snippetGenerated/micOwned as true solely from manifest)
+    const defaultSnippetPath = parsedGeneric.result.snippetPath as string;
+    expect(fs.existsSync(defaultSnippetPath)).toBe(true);
+    fs.unlinkSync(defaultSnippetPath);
+
+    const detectAfterDeleteJson = invokeInstall([
+      '--detect',
+      '--home-dir',
+      docHome,
+      '--mic-home',
+      docMicHome,
+      '--json',
+    ]);
+    expect(detectAfterDeleteJson.code).toBe(0);
+    const parsedAfterDelete = JSON.parse(detectAfterDeleteJson.stdout);
+    expect(parsedAfterDelete.clients.generic.snippetExists).toBe(false);
+    expect(parsedAfterDelete.clients.generic.snippetGenerated).toBe(false);
+    expect(parsedAfterDelete.clients.generic.micOwned).toBe(false);
+    expect(parsedAfterDelete.clients.generic.micConfigured).toBe(false);
+
+    const detectAfterDeleteHuman = invokeInstall([
+      '--detect',
+      '--home-dir',
+      docHome,
+      '--mic-home',
+      docMicHome,
+    ]);
+    const genericLineAfterDelete = detectAfterDeleteHuman.stdout
+      .split('\n')
+      .find((line) => line.trimStart().startsWith('- generic'));
+    expect(genericLineAfterDelete).toBeTruthy();
+    expect(genericLineAfterDelete).not.toContain('[已生成片段，待合并]');
+
+    // 4b-3. Custom --snippet-out path MUST be preferred by subsequent --detect via manifest,
+    //       while an explicit --snippet-out flag overrides it, and deleting custom file clears flags
+    const customSnippetPath = path.join(path.dirname(docHome), 'custom-detect-snippet.json');
+    const overrideSnippetPath = path.join(path.dirname(docHome), 'override-nonexistent-snippet.json');
+    const customGenericInstall = invokeInstall([
+      '--client',
+      'generic',
+      '--home-dir',
+      docHome,
+      '--mic-home',
+      docMicHome,
+      '--snippet-out',
+      customSnippetPath,
+      '--json',
+    ]);
+    expect(customGenericInstall.code).toBe(0);
+
+    const detectCustomRecorded = JSON.parse(
+      invokeInstall(['--detect', '--home-dir', docHome, '--mic-home', docMicHome, '--json']).stdout
+    );
+    expect(path.resolve(detectCustomRecorded.clients.generic.configPath)).toBe(
+      path.resolve(customSnippetPath)
+    );
+    expect(detectCustomRecorded.clients.generic.snippetExists).toBe(true);
+    expect(detectCustomRecorded.clients.generic.snippetGenerated).toBe(true);
+    expect(detectCustomRecorded.clients.generic.micOwned).toBe(true);
+
+    const detectExplicitOverride = JSON.parse(
+      invokeInstall([
+        '--detect',
+        '--home-dir',
+        docHome,
+        '--mic-home',
+        docMicHome,
+        '--snippet-out',
+        overrideSnippetPath,
+        '--json',
+      ]).stdout
+    );
+    expect(path.resolve(detectExplicitOverride.clients.generic.configPath)).toBe(
+      path.resolve(overrideSnippetPath)
+    );
+    expect(detectExplicitOverride.clients.generic.snippetExists).toBe(false);
+    expect(detectExplicitOverride.clients.generic.snippetGenerated).toBe(false);
+    expect(detectExplicitOverride.clients.generic.micOwned).toBe(false);
+
+    fs.unlinkSync(customSnippetPath);
+    const detectCustomDeleted = JSON.parse(
+      invokeInstall(['--detect', '--home-dir', docHome, '--mic-home', docMicHome, '--json']).stdout
+    );
+    expect(path.resolve(detectCustomDeleted.clients.generic.configPath)).toBe(
+      path.resolve(customSnippetPath)
+    );
+    expect(detectCustomDeleted.clients.generic.snippetExists).toBe(false);
+    expect(detectCustomDeleted.clients.generic.snippetGenerated).toBe(false);
+    expect(detectCustomDeleted.clients.generic.micOwned).toBe(false);
 
     // 4c. AI guide documents must use actual runtime error codes (FOREIGN_SAME_NAME_SERVICE, UNSUPPORTED_YAML)
     const installForAi = fs.readFileSync(path.join(repoRoot, 'INSTALL-FOR-AI.md'), 'utf8');

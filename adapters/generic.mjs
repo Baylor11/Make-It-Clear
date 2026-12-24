@@ -115,12 +115,26 @@ export const genericAdapter = {
     'Installs permanent <MIC_HOME>/runtime/ and outputs standard stdio mcpServers JSON; runtime negotiates Tier A (MCP Apps) or Tier B (browser auto-return) automatically via MCP handshake.',
 
   detect(envPaths, options = {}, manifest = null) {
-    const snippetPath = path.resolve(resolveGenericSnippetPath(envPaths, options));
-    const exists = fs.existsSync(snippetPath);
     const clientRecord = manifest?.clients?.[this.id] || null;
+    const recordedPath = clientRecord?.configEntries?.[0]?.filePath
+      ? path.resolve(clientRecord.configEntries[0].filePath)
+      : null;
+    const snippetPath = options.snippetOut
+      ? path.resolve(options.snippetOut)
+      : recordedPath || path.resolve(resolveGenericSnippetPath(envPaths, options));
+
+    const pathExists = fs.existsSync(snippetPath);
+    const exists = pathExists && fs.lstatSync(snippetPath).isFile();
     const fileRec = clientRecord?.managedFiles?.[snippetPath] || null;
-    const ownership = exists ? inspectGenericSnippetOwnership(snippetPath, fileRec) : null;
-    const snippetGenerated = Boolean(clientRecord) || (exists && Boolean(ownership?.owned));
+    const ownership = pathExists ? inspectGenericSnippetOwnership(snippetPath, fileRec) : null;
+    const micOwned = Boolean(exists && ownership?.owned);
+    const reusedRecordedUnowned = Boolean(
+      exists &&
+        recordedPath === snippetPath &&
+        clientRecord?.configEntries?.[0]?.ownedFile === false &&
+        ownership?.reason === 'unverified_mic_like_file_without_manifest'
+    );
+    const snippetGenerated = Boolean(exists && (micOwned || reusedRecordedUnowned));
     const runtimeInstalled = fs.existsSync(envPaths.runtimeServerPath);
 
     return {
@@ -139,7 +153,7 @@ export const genericAdapter = {
       snippetExists: exists,
       snippetGenerated,
       runtimeInstalled,
-      micOwned: exists ? Boolean(ownership?.owned) : Boolean(clientRecord),
+      micOwned,
     };
   },
 

@@ -883,7 +883,7 @@ describe('Make It Clear v0.6.0-beta.1 — Installer Safety, Manifest & Rollback 
 
     // Installed runtime integrity check & manifest load must pass 100%
     const loadedManifest = loadInstallManifest(envPaths.manifestFile);
-    expect(loadedManifest?.version).toBe('0.6.0-beta.3');
+    expect(loadedManifest?.version).toBe('0.6.0-beta.4');
     const integrity = verifyInstalledRuntimeIntegrity(envPaths, loadedManifest);
     expect(integrity.ok).toBe(true);
 

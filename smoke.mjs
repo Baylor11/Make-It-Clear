@@ -143,7 +143,7 @@ export class McpStdioProbeClient {
     this.child.stdin.write(`${payload}\n`);
   }
 
-  async initialize(capabilities = {}, clientInfo = { name: 'mic-smoke-probe', version: '0.6.0-beta.3' }) {
+  async initialize(capabilities = {}, clientInfo = { name: 'mic-smoke-probe', version: '0.6.0-beta.4' }) {
     const res = await this.request('initialize', {
       protocolVersion: '2025-03-26',
       capabilities,

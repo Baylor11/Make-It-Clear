@@ -50,7 +50,7 @@ export const REQUIRED_RUNTIME_BUNDLE_FILES = Object.freeze([
 const SHA256_HEX_REGEX = /^[a-f0-9]{64}$/i;
 const IGNORED_OS_JUNK = new Set(['.DS_Store', 'Thumbs.db', 'desktop.ini']);
 
-export function createEmptyManifest(envPaths, version = '0.6.0-beta.3') {
+export function createEmptyManifest(envPaths, version = '0.6.0-beta.4') {
   const now = new Date().toISOString();
   return {
     schemaVersion: MANIFEST_SCHEMA_VERSION,

@@ -1,9 +1,9 @@
 # Make It Clear (MIC) — AI 自检与自安装协议 (`INSTALL-FOR-AI.md`)
 
 > **适用对象**：具备本地终端/文件操作能力的 AI 编程助手与桌面 Agent（Antigravity、DeepSeek Harness、WorkBuddy、Claude Desktop、Cursor、Claude Code、Gemini CLI 等）。
-> **目标版本**：`v0.6.0-beta.3`
+> **目标版本**：`v0.6.0-beta.4`
 > **官方开源仓库**：`https://github.com/Baylor11/Make-It-Clear`
-> **指定标签发行页**：`https://github.com/Baylor11/Make-It-Clear/releases/tag/v0.6.0-beta.3`
+> **指定标签发行页**：`https://github.com/Baylor11/Make-It-Clear/releases/tag/v0.6.0-beta.4`
 
 本协议定义了当用户把 **Make It Clear (MIC)** 的 **GitHub 仓库链接** 或 **本地发布包 ZIP** 发给你时，你应如何安全、幂等、可回滚、零猜测地完成检测、校验、安装与自检。执行过程中必须严格遵守 [AGENT-RULES.md](./AGENT-RULES.md)。
 
@@ -12,16 +12,16 @@
 ## 一、两大入口场景
 
 ### 场景 A：用户直接发给你 GitHub 仓库链接或 Release 链接
-> **重要（预发行版下载红线）**：`v0.6.0-beta.3` 为 GitHub Pre-Release，GitHub API 的 `/releases/latest` 不会返回预发行版（可能返回 `404`）。**严禁仅查询 `/releases/latest` 就误判无发行包**；请查询指定标签 `https://api.github.com/repos/Baylor11/Make-It-Clear/releases/tags/v0.6.0-beta.3`（或 `/releases` 列表），并从同版本标签下载安装包与 `SHA256SUMS.txt`。
+> **重要（预发行版下载红线）**：`v0.6.0-beta.4` 为 GitHub Pre-Release，GitHub API 的 `/releases/latest` 不会返回预发行版（可能返回 `404`）。**严禁仅查询 `/releases/latest` 就误判无发行包**；请查询指定标签 `https://api.github.com/repos/Baylor11/Make-It-Clear/releases/tags/v0.6.0-beta.4`（或 `/releases` 列表），并从同版本标签下载安装包与 `SHA256SUMS.txt`。
 
 1. **优先选择预编译发布包（零 `npm install` 依赖）**：
-   - 发行标签页：`https://github.com/Baylor11/Make-It-Clear/releases/tag/v0.6.0-beta.3`
-   - macOS：`MIC-Universal-macOS-v0.6.0-beta.3.zip`
-   - Windows：`MIC-Universal-Windows-v0.6.0-beta.3.zip`
-   - 跨平台通用：`MIC-Universal-All-v0.6.0-beta.3.zip`
+   - 发行标签页：`https://github.com/Baylor11/Make-It-Clear/releases/tag/v0.6.0-beta.4`
+   - macOS：`MIC-Universal-macOS-v0.6.0-beta.4.zip`
+   - Windows：`MIC-Universal-Windows-v0.6.0-beta.4.zip`
+   - 跨平台通用：`MIC-Universal-All-v0.6.0-beta.4.zip`
    - 同时下载同版本 `SHA256SUMS.txt` 并完成 SHA-256 校验后再继续安装。
 2. **仅当无可用预编译发布包（或用户明确要求从源码构建）时**：
-   - 使用 `git clone` 或下载 `Make-It-Clear-v0.6.0-beta.3-source.zip` 到临时工作目录，再执行 `npm ci && npm run build` 生成 `release/make-it-clear/`（及独立离线网页版 `dist-standalone/Make-It-Clear-Offline.html`）。
+   - 使用 `git clone` 或下载 `Make-It-Clear-v0.6.0-beta.4-source.zip` 到临时工作目录，再执行 `npm ci && npm run build` 生成 `release/make-it-clear/`（及独立离线网页版 `dist-standalone/Make-It-Clear-Offline.html`）。
    - **提示**：由于 MIC 安装程序会将运行文件完整复制到稳定用户目录 `<MIC_HOME>/runtime/`，临时克隆或解压目录在安装完成后可以随时删除，不影响运行。
 
 ### 场景 B：用户发给你本地 ZIP 发布包或已解压目录

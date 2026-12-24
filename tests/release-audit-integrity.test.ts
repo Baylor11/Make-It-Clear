@@ -63,7 +63,7 @@ describe('Make It Clear v0.6.0-beta.2 — Bundle Integrity & Release Audit', () 
 
     // Sanity: real built bundle passes
     const okResult = verifyRuntimeBundleIntegrity(releaseBundleDir);
-    expect(okResult.version).toBe('0.6.0-beta.3');
+    expect(okResult.version).toBe('0.6.0-beta.4');
 
     // 1. Missing version.json
     const missingManifestDir = validClone();
@@ -108,7 +108,7 @@ describe('Make It Clear v0.6.0-beta.2 — Bundle Integrity & Release Audit', () 
     const emptyFilesDir = validClone();
     fs.writeFileSync(
       path.join(emptyFilesDir, 'version.json'),
-      JSON.stringify({ name: 'make-it-clear', version: '0.6.0-beta.3', files: {} }),
+      JSON.stringify({ name: 'make-it-clear', version: '0.6.0-beta.4', files: {} }),
       'utf8'
     );
     expectSafetyErrorCode(
@@ -228,7 +228,7 @@ describe('Make It Clear v0.6.0-beta.2 — Bundle Integrity & Release Audit', () 
       quiet: true,
     });
 
-    expect(result.version).toBe('0.6.0-beta.3');
+    expect(result.version).toBe('0.6.0-beta.4');
     expect(result.outputs).toHaveLength(4);
     expect(fs.existsSync(path.join(outDir, 'SHA256SUMS.txt'))).toBe(true);
     for (const item of result.outputs) {
@@ -237,7 +237,7 @@ describe('Make It Clear v0.6.0-beta.2 — Bundle Integrity & Release Audit', () 
     }
 
     // Verify ZERO broken relative links in README.md / README_EN.md / INSTALL-FOR-AI.md inside universal archive
-    const allZip = path.join(outDir, 'MIC-Universal-All-v0.6.0-beta.3.zip');
+    const allZip = path.join(outDir, 'MIC-Universal-All-v0.6.0-beta.4.zip');
     const { execFileSync } = await import('node:child_process');
     const unpackDir = path.join(sandboxRoot, 'unpacked-all-links');
     fs.mkdirSync(unpackDir, { recursive: true });
@@ -246,7 +246,7 @@ describe('Make It Clear v0.6.0-beta.2 — Bundle Integrity & Release Audit', () 
     } else {
       execFileSync('unzip', ['-q', allZip, '-d', unpackDir]);
     }
-    const nestedRoot = path.join(unpackDir, 'MIC-Universal-All-v0.6.0-beta.3');
+    const nestedRoot = path.join(unpackDir, 'MIC-Universal-All-v0.6.0-beta.4');
     const pkgRoot = fs.existsSync(path.join(nestedRoot, 'README.md')) ? nestedRoot : unpackDir;
     const brokenLinks: string[] = [];
     const relLinkRegex = /(?:href|src)="(\.\/[^"#?]+)"|\]\((\.\/[^)#?]+)\)/g;

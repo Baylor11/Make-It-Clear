@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Make It Clear (MIC) v0.6.0-beta.3 — Unified Cross-Platform Safe Installer
+ * Make It Clear (MIC) v0.6.0-beta.4 — Unified Cross-Platform Safe Installer
  *
  * Usage:
  *   node ./install.mjs --detect [--json]
@@ -187,7 +187,7 @@ export function formatInstallHelp() {
     .map((a) => `  ${a.id.padEnd(16)} [${a.baselineTier}级] ${a.displayName}`)
     .join('\n');
 
-  return `Make It Clear (MIC) v0.6.0-beta.3 — Unified Safe Installer
+  return `Make It Clear (MIC) v0.6.0-beta.4 — Unified Safe Installer
 
 Usage:
   node ./install.mjs --detect [--json]

@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <img alt="Version" src="https://img.shields.io/badge/version-v0.6.0--beta.3-blue" />
+  <img alt="Version" src="https://img.shields.io/badge/version-v0.6.0--beta.4-blue" />
   <img alt="License" src="https://img.shields.io/badge/license-MIT-green" />
   <img alt="Privacy" src="https://img.shields.io/badge/privacy-100%25%20Local%20%7C%20Zero%20Cloud%20Upload-brightgreen" />
   <img alt="Node" src="https://img.shields.io/badge/node-%3E%3D20.0.0-brightgreen" />
@@ -68,22 +68,22 @@ Install MIC for me: https://github.com/Baylor11/Make-It-Clear
 Or copy the full step-by-step instruction:
 
 ```text
-Please install Make It Clear (MIC) v0.6.0-beta.3 from: https://github.com/Baylor11/Make-It-Clear
+Please install Make It Clear (MIC) v0.6.0-beta.4 from: https://github.com/Baylor11/Make-It-Clear
 Follow INSTALL-FOR-AI.md and AGENT-RULES.md strictly:
 1. Check my OS, architecture, and Node.js 20+ runtime first;
-2. Note that v0.6.0-beta.3 is a GitHub Pre-Release (do NOT rely solely on /releases/latest, which returns 404 for pre-releases). Download the matching platform archive and SHA256SUMS.txt from https://github.com/Baylor11/Make-It-Clear/releases/tag/v0.6.0-beta.3 and verify SHA-256 (fall back to building from source only if needed);
+2. Note that v0.6.0-beta.4 is a GitHub Pre-Release (do NOT rely solely on /releases/latest, which returns 404 for pre-releases). Download the matching platform archive and SHA256SUMS.txt from https://github.com/Baylor11/Make-It-Clear/releases/tag/v0.6.0-beta.4 and verify SHA-256 (fall back to building from source only if needed);
 3. Run `node ./install.mjs --detect --json` first (read-only);
 4. Install ONLY to the single AI client I am currently using (never batch-install all detected clients), previewing with `--dry-run` before writing;
 5. Run `node ./doctor.mjs --json` (15 checks) and `node ./smoke.mjs --json` (offline MCP smoke test);
 6. Report a sanitized summary with honest install status (`planned` / `snippet_generated` / `installed` / `guidance_only` / `failed`), backup path, verification status (clearly distinguishing legacy real-device verification, current automated tests, and pending real-device items), and whether I need to restart the client.
 ```
 
-> **Pre-Release Download Note**: `v0.6.0-beta.3` is a GitHub Pre-Release, so `/releases/latest` may return `404`. Always download from the explicit tag page and verify against the matching `SHA256SUMS.txt`:
-> - **Release Tag**: `https://github.com/Baylor11/Make-It-Clear/releases/tag/v0.6.0-beta.3`
-> - **macOS**: `MIC-Universal-macOS-v0.6.0-beta.3.zip`
-> - **Windows**: `MIC-Universal-Windows-v0.6.0-beta.3.zip`
-> - **All Platforms**: `MIC-Universal-All-v0.6.0-beta.3.zip`
-> - **Source**: `Make-It-Clear-v0.6.0-beta.3-source.zip`
+> **Pre-Release Download Note**: `v0.6.0-beta.4` is a GitHub Pre-Release, so `/releases/latest` may return `404`. Always download from the explicit tag page and verify against the matching `SHA256SUMS.txt`:
+> - **Release Tag**: `https://github.com/Baylor11/Make-It-Clear/releases/tag/v0.6.0-beta.4`
+> - **macOS**: `MIC-Universal-macOS-v0.6.0-beta.4.zip`
+> - **Windows**: `MIC-Universal-Windows-v0.6.0-beta.4.zip`
+> - **All Platforms**: `MIC-Universal-All-v0.6.0-beta.4.zip`
+> - **Source**: `Make-It-Clear-v0.6.0-beta.4-source.zip`
 > - **Checksums**: `SHA256SUMS.txt`
 
 ### Option 2: Share a Local Release ZIP with Your AI
@@ -128,16 +128,16 @@ MIC negotiates runtime behavior from **actual MCP `initialize` protocol capabili
 
 **Five-Level Verification Status (never conflating sandbox simulations with real-device GUI tests)**:
 - **Legacy real-device verified**: Verified end-to-end (2-round annotation + image edit) on real hardware in `v0.5.0-alpha.2`
-- **Current automated tests passed**: Passed full `v0.6.0-beta.3` automated unit, sandbox, and offline MCP smoke tests
-- **Current real-device verified**: Verified on real GUI hardware specifically for `v0.6.0-beta.3` (updated only after real-device confirmation)
+- **Current automated tests passed**: Passed full `v0.6.0-beta.4` automated unit, sandbox, and offline MCP smoke tests
+- **Current real-device verified**: Verified on real GUI hardware specifically for `v0.6.0-beta.4` (updated only after real-device confirmation)
 - **Pending verification**: Not yet tested on real GUI hardware for that platform/client
 - **Standalone Web only**: Client does not expose local `stdio` MCP config; use the zero-dependency offline single-file HTML
 
 | Client | Adapter ID | Capability Tier | macOS Status | Windows Status | Linux Status |
 | --- | --- | --- | --- | --- | --- |
-| **Antigravity** | `antigravity` | **Tier A** (Native MCP Apps + side pane) | Legacy real-device verified · Current automated tests passed | Legacy real-device verified · Current automated tests passed | Pending verification |
-| **DeepSeek Harness** | `deepseek` | **Tier B** (Structural YAML + browser auto-return) | Legacy real-device verified · Current automated tests passed | Legacy real-device verified · Current automated tests passed | Pending verification |
-| **WorkBuddy** | `workbuddy` | **Tier B** (`mcp.json` + Skill + browser auto-return) | Legacy real-device verified · Current automated tests passed | Legacy real-device verified · Current automated tests passed | Pending verification |
+| **Antigravity** | `antigravity` | **Tier A** (Native MCP Apps + side pane) | v0.5.0-alpha.2 baseline verified · Current automated tests passed (v0.6.0-beta.4 GUI pending) | v0.5.0-alpha.2 baseline verified · Current automated tests passed (v0.6.0-beta.4 GUI pending) | Pending verification |
+| **DeepSeek Harness** | `deepseek` | **Tier B** (Structural YAML + browser auto-return) | v0.5.0-alpha.2 baseline verified · Current automated tests passed (v0.6.0-beta.4 GUI pending) | v0.5.0-alpha.2 baseline verified · Current automated tests passed (v0.6.0-beta.4 GUI pending) | Pending verification |
+| **WorkBuddy** | `workbuddy` | **Tier B** (`mcp.json` + Skill + browser auto-return) | v0.5.0-alpha.2 baseline verified · Current automated tests passed (v0.6.0-beta.4 GUI pending) | v0.5.0-alpha.2 baseline verified · Current automated tests passed (v0.6.0-beta.4 GUI pending) | Pending verification |
 | **Claude Desktop** | `claude-desktop` | **Tier B** (auto Tier A if host adds MCP Apps) | Current automated tests passed · Pending verification (live GUI) | Current automated tests passed (MSIX-aware) · Pending verification | Pending verification |
 | **Cursor** | `cursor` | **Tier B** (auto Tier A if host adds MCP Apps) | Current automated tests passed · Pending verification (live GUI) | Pending verification | Pending verification |
 | **Claude Code** | `claude-code` | **Tier B** (`~/.claude.json` + browser auto-return) | Current automated tests passed · Pending verification (live GUI) | Pending verification | Pending verification |
@@ -146,7 +146,7 @@ MIC negotiates runtime behavior from **actual MCP `initialize` protocol capabili
 | **ChatGPT Desktop / Web-Only AI** | `chatgpt-desktop` | **Tier D** (zero files touched, returns `installed: false`) | Standalone Web only | Standalone Web only | Standalone Web only |
 
 ### Standalone Offline Web Edition (Zero Node.js · Zero Server · Double-Click Ready)
-- **Release archive users (recommended)**: Extract any `MIC-Universal-*-v0.6.0-beta.3.zip` and double-click `web/Make-It-Clear-Offline.html` (or `web/index.html`). All JS, CSS, icons, and the built-in sample image are inlined so it opens directly over `file://` in macOS and Windows browsers without a blank screen.
+- **Release archive users (recommended)**: Extract any `MIC-Universal-*-v0.6.0-beta.4.zip` and double-click `web/Make-It-Clear-Offline.html` (or `web/index.html`). All JS, CSS, icons, and the built-in sample image are inlined so it opens directly over `file://` in macOS and Windows browsers without a blank screen.
 - **Source archive users**: Run `npm ci && npm run build:web:standalone`, then double-click `dist-standalone/Make-It-Clear-Offline.html` (or run `npm run preview`).
 
 ---

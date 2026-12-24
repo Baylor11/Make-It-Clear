@@ -13,7 +13,7 @@ import {
   type MicSubmission,
 } from './sessionStore';
 
-export const MIC_VERSION = '0.6.0-beta.3';
+export const MIC_VERSION = '0.6.0-beta.4';
 export const MIC_APP_RESOURCE_URI = 'ui://make-it-clear/editor.html';
 export const MIC_APP_MIME_TYPE = 'text/html;profile=mcp-app';
 

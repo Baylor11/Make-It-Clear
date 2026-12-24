@@ -20,8 +20,8 @@ import { createConfigBackup, sha256Buffer, writeFileAtomic } from '../scripts/li
 import { CAPABILITY_TIERS, resolveVerificationStatus } from './shared.mjs';
 
 const VERIFICATION_BY_PLATFORM = {
-  darwin: 'verified',
-  win32: 'verified',
+  darwin: 'legacy_baseline_verified',
+  win32: 'legacy_baseline_verified',
   linux: 'pending_real_device',
 };
 
